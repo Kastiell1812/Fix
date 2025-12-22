@@ -1599,15 +1599,50 @@ const AddTaskPage = () => {
     payment_amount: 10
   });
   const [myRequests, setMyRequests] = useState([]);
+  const [myTasks, setMyTasks] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState("tasks"); // "tasks" or "requests"
 
   useEffect(() => {
-    axios.get(`${API}/task-requests/my`)
-      .then(res => setMyRequests(res.data))
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    fetchData();
   }, []);
+
+  const fetchData = async () => {
+    try {
+      const [requestsRes, tasksRes] = await Promise.all([
+        axios.get(`${API}/task-requests/my`),
+        axios.get(`${API}/my-tasks`)
+      ]);
+      setMyRequests(requestsRes.data);
+      setMyTasks(tasksRes.data);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePauseTask = async (taskId) => {
+    try {
+      await axios.put(`${API}/my-tasks/${taskId}/pause`);
+      toast.success("Status zadania zmieniony");
+      fetchData();
+    } catch (error) {
+      toast.error("Wystąpił błąd");
+    }
+  };
+
+  const handleDeleteTask = async (taskId) => {
+    if (!window.confirm("Czy na pewno chcesz usunąć to zadanie?")) return;
+    try {
+      await axios.delete(`${API}/my-tasks/${taskId}`);
+      toast.success("Zadanie usunięte");
+      fetchData();
+    } catch (error) {
+      toast.error("Wystąpił błąd");
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
