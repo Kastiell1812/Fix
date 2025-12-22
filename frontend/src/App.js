@@ -483,17 +483,12 @@ const LandingPage = () => {
             {/* Payment */}
             <div>
               <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
-              <p className="text-gray-600 text-sm mb-2">
-                Akceptujemy płatności przez Revolut:
+              <p className="text-gray-600 text-sm">
+                Akceptujemy płatności przez Revolut.
               </p>
-              <a
-                href="https://revolut.me/valent59m2"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
-              >
-                revolut.me/valent59m2
-              </a>
+              <p className="text-gray-500 text-xs mt-2">
+                Link do płatności dostępny po rejestracji.
+              </p>
             </div>
           </div>
 
