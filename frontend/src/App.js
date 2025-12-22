@@ -1200,6 +1200,11 @@ const WithdrawalsPage = () => {
       return;
     }
 
+    if (!amount || parseInt(amount) < 20) {
+      toast.error("Minimalna kwota wypłaty to 20 PLN");
+      return;
+    }
+
     if (parseInt(amount) > user.points) {
       toast.error(t("withdrawals.insufficientBalance"));
       return;
@@ -1217,7 +1222,9 @@ const WithdrawalsPage = () => {
       setUser(userRes.data);
       setAmount("");
     } catch (error) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+      const errorDetail = error.response?.data?.detail;
+      const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
+      toast.error(errorMsg);
     } finally {
       setSubmitting(false);
     }
