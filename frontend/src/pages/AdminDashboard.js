@@ -23,6 +23,7 @@ const AdminNav = () => {
 
   const navItems = [
     { to: "/admin", icon: LayoutDashboard, label: t("admin.dashboard"), exact: true },
+    { to: "/admin/task-requests", icon: FileText, label: t("admin.taskRequests") },
     { to: "/admin/tasks", icon: ListTodo, label: t("admin.tasks") },
     { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
     { to: "/admin/users", icon: Users, label: t("admin.users") },
