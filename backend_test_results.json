@@ -1,127 +1,155 @@
 {
-  "timestamp": "2025-12-22T15:27:49.787697",
-  "total_tests": 17,
-  "passed_tests": 12,
-  "success_rate": 70.58823529411765,
+  "timestamp": "2025-12-22T15:28:08.015553",
+  "total_tests": 21,
+  "passed_tests": 21,
+  "success_rate": 100.0,
   "test_details": [
     {
       "test": "Seed initial data",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:47.990924"
+      "timestamp": "2025-12-22T15:28:06.193689"
     },
     {
       "test": "User registration",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:48.478323"
+      "timestamp": "2025-12-22T15:28:06.787187"
     },
     {
       "test": "Admin login",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.349035"
+      "timestamp": "2025-12-22T15:28:07.517401"
     },
     {
       "test": "Get current user",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.365693"
+      "timestamp": "2025-12-22T15:28:07.530455"
     },
     {
       "test": "Get tasks list",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.383608"
+      "timestamp": "2025-12-22T15:28:07.545458"
     },
     {
       "test": "Get single task",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.439844"
+      "timestamp": "2025-12-22T15:28:07.563035"
     },
     {
       "test": "Get tasks for submission",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.456836"
+      "timestamp": "2025-12-22T15:28:07.578116"
     },
     {
       "test": "Create submission",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.522081"
+      "timestamp": "2025-12-22T15:28:07.658241"
     },
     {
       "test": "Get my submissions",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.542272"
+      "timestamp": "2025-12-22T15:28:07.673639"
     },
     {
       "test": "Update profile",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.573505"
+      "timestamp": "2025-12-22T15:28:07.691559"
     },
     {
       "test": "Get my withdrawals",
       "success": true,
       "details": "Status: 200",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.644391"
+      "timestamp": "2025-12-22T15:28:07.746429"
     },
     {
       "test": "Create withdrawal",
       "success": true,
       "details": "Status: 400",
       "error": "",
-      "timestamp": "2025-12-22T15:27:49.662223"
+      "timestamp": "2025-12-22T15:28:07.761461"
     },
     {
       "test": "Admin get tasks",
-      "success": false,
-      "details": "Status: 401",
-      "error": "Expected 200, got 401 - Not authenticated",
-      "timestamp": "2025-12-22T15:27:49.743997"
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.782524"
+    },
+    {
+      "test": "Admin create task",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.802900"
+    },
+    {
+      "test": "Admin update task",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.821172"
+    },
+    {
+      "test": "Admin delete task",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.878257"
     },
     {
       "test": "Admin get submissions",
-      "success": false,
-      "details": "Status: 401",
-      "error": "Expected 200, got 401 - Not authenticated",
-      "timestamp": "2025-12-22T15:27:49.754415"
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.900762"
+    },
+    {
+      "test": "Admin approve submission",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.921435"
     },
     {
       "test": "Admin get stats",
-      "success": false,
-      "details": "Status: 401",
-      "error": "Expected 200, got 401 - Not authenticated",
-      "timestamp": "2025-12-22T15:27:49.764458"
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.939999"
     },
     {
       "test": "Admin get users",
-      "success": false,
-      "details": "Status: 401",
-      "error": "Expected 200, got 401 - Not authenticated",
-      "timestamp": "2025-12-22T15:27:49.775261"
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:07.996602"
     },
     {
       "test": "Admin get withdrawals",
-      "success": false,
-      "details": "Status: 401",
-      "error": "Expected 200, got 401 - Not authenticated",
-      "timestamp": "2025-12-22T15:27:49.787635"
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:28:08.015465"
     }
   ]
 }
