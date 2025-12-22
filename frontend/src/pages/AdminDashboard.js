@@ -134,7 +134,7 @@ const AdminOverview = () => {
     <div data-testid="admin-overview">
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.dashboard")}</h1>
       
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {statCards.map((stat, i) => (
           <motion.div
             key={i}
