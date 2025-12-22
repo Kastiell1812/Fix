@@ -402,7 +402,8 @@ class TaskPayAPITester:
             "Admin get stats",
             "GET",
             "admin/stats",
-            200
+            200,
+            use_admin=True
         )
         
         if success:
@@ -421,7 +422,8 @@ class TaskPayAPITester:
             "Admin get users",
             "GET",
             "admin/users",
-            200
+            200,
+            use_admin=True
         )
         
         if success:
@@ -437,7 +439,8 @@ class TaskPayAPITester:
             "Admin get withdrawals",
             "GET",
             "admin/withdrawals",
-            200
+            200,
+            use_admin=True
         )
         
         return success
