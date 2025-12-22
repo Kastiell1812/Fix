@@ -1413,6 +1413,319 @@ const ProfilePage = () => {
 // Import useParams for TaskDetailPage
 import { useParams } from "react-router-dom";
 
+// ==================== FOOTER ====================
+const Footer = () => {
+  return (
+    <footer className="bg-white border-t-2 border-black mt-auto">
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="grid md:grid-cols-3 gap-8">
+          {/* Logo & Description */}
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
+                <Sparkles className="w-6 h-6" />
+              </div>
+              <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+            </div>
+            <p className="text-gray-600 text-sm">
+              Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
+            </p>
+          </div>
+
+          {/* Contact */}
+          <div>
+            <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
+            <div className="space-y-3">
+              <a
+                href="https://instagram.com/stroibat_channel"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
+              >
+                <Instagram className="w-5 h-5" />
+                <span>@stroibat_channel</span>
+              </a>
+              <a
+                href="https://t.me/stroibat_channel"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
+              >
+                <Send className="w-5 h-5" />
+                <span>@stroibat_channel</span>
+              </a>
+              <a
+                href="https://wa.me/48507771305"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
+              >
+                <Phone className="w-5 h-5" />
+                <span>+48 507 771 305</span>
+              </a>
+            </div>
+          </div>
+
+          {/* Payment */}
+          <div>
+            <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
+            <p className="text-gray-600 text-sm mb-2">
+              Akceptujemy płatności przez Revolut:
+            </p>
+            <a
+              href="https://revolut.me/valent59m2"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
+            >
+              revolut.me/valent59m2
+            </a>
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
+          © 2024 TaskPay. Wszystkie prawa zastrzeżone.
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+// ==================== ADD TASK PAGE (User submits task request) ====================
+const AddTaskPage = () => {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState({
+    title: "",
+    description: "",
+    platform: "youtube",
+    reward_points: 5,
+    task_link: "",
+    payment_amount: 10
+  });
+  const [myRequests, setMyRequests] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    axios.get(`${API}/task-requests/my`)
+      .then(res => setMyRequests(res.data))
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (formData.payment_amount < 10) {
+      toast.error("Minimalna kwota to 10 PLN");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await axios.post(`${API}/task-requests`, formData);
+      toast.success("Zgłoszenie wysłane! Pamiętaj o płatności przez Revolut.");
+      setFormData({
+        title: "",
+        description: "",
+        platform: "youtube",
+        reward_points: 5,
+        task_link: "",
+        payment_amount: 10
+      });
+      // Refresh requests
+      const res = await axios.get(`${API}/task-requests/my`);
+      setMyRequests(res.data);
+    } catch (error) {
+      toast.error(error.response?.data?.detail || "Wystąpił błąd");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const getPlatformIcon = (platform) => {
+    const icons = {
+      youtube: <Youtube className="w-5 h-5" />,
+      tiktok: <Music2 className="w-5 h-5" />,
+      instagram: <Instagram className="w-5 h-5" />,
+      telegram: <Send className="w-5 h-5" />,
+      google_maps: <MapPin className="w-5 h-5" />
+    };
+    return icons[platform] || <ListTodo className="w-5 h-5" />;
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[hsl(var(--background))] flex flex-col" data-testid="add-task-page">
+      <Navigation />
+      
+      <main className="flex-1 max-w-4xl mx-auto px-4 py-8 w-full">
+        <h1 className="text-3xl font-bold font-[Fredoka] mb-2">{t("addTask.title")}</h1>
+        <p className="text-gray-600 mb-8">{t("addTask.subtitle")}</p>
+
+        <div className="grid lg:grid-cols-2 gap-8">
+          {/* Form */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="card-kawaii p-6 bg-white"
+          >
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Tytuł zadania</label>
+                <input
+                  type="text"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="w-full input-kawaii"
+                  placeholder="np. Polub mój film na YouTube"
+                  required
+                  data-testid="add-task-title"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Opis</label>
+                <textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  className="w-full input-kawaii min-h-[100px] py-3"
+                  placeholder="Opisz dokładnie co użytkownik ma zrobić..."
+                  required
+                  data-testid="add-task-description"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Platforma</label>
+                <select
+                  value={formData.platform}
+                  onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
+                  className="w-full input-kawaii"
+                  data-testid="add-task-platform"
+                >
+                  <option value="youtube">YouTube</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="telegram">Telegram</option>
+                  <option value="google_maps">Google Maps</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">Link do zadania</label>
+                <input
+                  type="url"
+                  value={formData.task_link}
+                  onChange={(e) => setFormData({ ...formData, task_link: e.target.value })}
+                  className="w-full input-kawaii"
+                  placeholder="https://..."
+                  required
+                  data-testid="add-task-link"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Nagroda za wykonanie (pkt)</label>
+                  <input
+                    type="number"
+                    value={formData.reward_points}
+                    onChange={(e) => setFormData({ ...formData, reward_points: parseInt(e.target.value) || 1 })}
+                    className="w-full input-kawaii"
+                    min="1"
+                    required
+                    data-testid="add-task-reward"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Twoja płatność (PLN)</label>
+                  <input
+                    type="number"
+                    value={formData.payment_amount}
+                    onChange={(e) => setFormData({ ...formData, payment_amount: parseInt(e.target.value) || 10 })}
+                    className="w-full input-kawaii"
+                    min="10"
+                    required
+                    data-testid="add-task-payment"
+                  />
+                </div>
+              </div>
+
+              {/* Payment Instructions */}
+              <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl">
+                <h3 className="font-bold mb-2">Instrukcja płatności:</h3>
+                <ol className="text-sm space-y-1 list-decimal list-inside text-gray-700">
+                  <li>Wypełnij formularz i wyślij zgłoszenie</li>
+                  <li>Zapłać przez Revolut: <a href="https://revolut.me/valent59m2" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold hover:underline">revolut.me/valent59m2</a></li>
+                  <li>W komentarzu wpisz: <span className="font-mono bg-white px-2 py-1 rounded border">@{user?.nickname || "twoj_nick"}</span></li>
+                  <li>Administrator zatwierdzi Twoje zadanie po weryfikacji płatności</li>
+                </ol>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50 flex items-center justify-center gap-2"
+                data-testid="add-task-submit"
+              >
+                <Plus className="w-5 h-5" />
+                {submitting ? "Wysyłanie..." : "Wyślij zgłoszenie"}
+              </button>
+            </form>
+          </motion.div>
+
+          {/* My Requests */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+          >
+            <h2 className="text-xl font-bold font-[Fredoka] mb-4">Moje zgłoszenia</h2>
+            
+            {myRequests.length === 0 ? (
+              <p className="text-gray-500">Nie masz jeszcze żadnych zgłoszeń</p>
+            ) : (
+              <div className="space-y-4">
+                {myRequests.map(req => (
+                  <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`my-request-${req.request_id}`}>
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center platform-${req.platform}`}>
+                        {getPlatformIcon(req.platform)}
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-semibold">{req.title}</h3>
+                        <p className="text-sm text-gray-500">{req.payment_amount} PLN • {req.reward_points} pkt nagrody</p>
+                      </div>
+                      <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
+                        {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
+                      </span>
+                    </div>
+                    {req.admin_note && (
+                      <p className="text-sm text-gray-600 mt-2 pl-13">Uwaga admina: {req.admin_note}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+};
+
 // Admin pages will be in separate file due to size
 import AdminDashboard from "./pages/AdminDashboard";
 
