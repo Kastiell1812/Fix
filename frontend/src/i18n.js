@@ -154,6 +154,7 @@ const resources = {
       nav: {
         dashboard: "Панель",
         tasks: "Завдання",
+        addTask: "Додати завдання",
         withdrawals: "Виведення",
         profile: "Профіль",
         admin: "Адмін",
