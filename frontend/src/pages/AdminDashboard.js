@@ -797,10 +797,13 @@ const AdminTaskRequests = () => {
                   <p className="text-gray-700 mb-3">{req.description}</p>
                   
                   <div className="flex flex-wrap gap-3 mb-3">
-                    <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold">
-                      Płatność: {req.payment_amount} PLN
-                    </span>
                     <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-semibold">
+                      Do akceptacji: {req.net_amount || (req.payment_amount - 1)} PLN
+                    </span>
+                    <span className="px-3 py-1 bg-gray-100 text-gray-500 rounded-full text-sm">
+                      (wpłata: {req.payment_amount} PLN - 1 PLN prowizji)
+                    </span>
+                    <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-semibold">
                       Nagroda: {req.reward_points} pkt
                     </span>
                     <a
