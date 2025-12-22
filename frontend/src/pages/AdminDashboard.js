@@ -690,6 +690,161 @@ const AdminUsers = () => {
       )}
     </div>
   );
+}};
+
+// Admin Task Requests (User submitted tasks)
+const AdminTaskRequests = () => {
+  const { t } = useTranslation();
+  const [requests, setRequests] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("pending");
+
+  useEffect(() => {
+    fetchRequests();
+  }, [filter]);
+
+  const fetchRequests = () => {
+    setLoading(true);
+    axios.get(`${API}/admin/task-requests${filter ? `?status=${filter}` : ""}`)
+      .then(res => setRequests(res.data))
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  };
+
+  const handleReview = async (requestId, status) => {
+    try {
+      await axios.put(`${API}/admin/task-requests/${requestId}`, { status });
+      toast.success(status === "approved" ? "Zadanie zaakceptowane i dodane!" : "Zgłoszenie odrzucone");
+      fetchRequests();
+    } catch (error) {
+      toast.error("Wystąpił błąd");
+    }
+  };
+
+  const getPlatformIcon = (platform) => {
+    const icons = {
+      youtube: <Youtube className="w-5 h-5" />,
+      tiktok: <Music2 className="w-5 h-5" />,
+      instagram: <Instagram className="w-5 h-5" />,
+      telegram: <Send className="w-5 h-5" />,
+      google_maps: <MapPin className="w-5 h-5" />
+    };
+    return icons[platform] || <ListTodo className="w-5 h-5" />;
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="admin-task-requests">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.taskRequests")}</h1>
+
+      {/* Info box */}
+      <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl mb-6">
+        <p className="text-sm">
+          <strong>Instrukcja:</strong> Sprawdź czy użytkownik zapłacił na Revolut ({" "}
+          <a href="https://revolut.me/valent59m2" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            revolut.me/valent59m2
+          </a>
+          {" "}) z komentarzem zawierającym jego nickname. Po weryfikacji płatności zatwierdź zgłoszenie.
+        </p>
+      </div>
+
+      {/* Filters */}
+      <div className="flex gap-2 mb-6">
+        {["pending", "approved", "rejected", ""].map(status => (
+          <button
+            key={status}
+            onClick={() => setFilter(status)}
+            className={`px-4 py-2 rounded-xl border-2 border-black font-medium ${
+              filter === status ? "bg-[hsl(var(--primary))]" : "bg-white"
+            }`}
+            data-testid={`filter-req-${status || "all"}`}
+          >
+            {status === "" ? "Wszystkie" : status === "pending" ? "Oczekujące" : status === "approved" ? "Zaakceptowane" : "Odrzucone"}
+          </button>
+        ))}
+      </div>
+
+      {requests.length === 0 ? (
+        <p className="text-gray-500">Brak zgłoszeń</p>
+      ) : (
+        <div className="space-y-4">
+          {requests.map(req => (
+            <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`admin-task-request-${req.request_id}`}>
+              <div className="flex items-start gap-4">
+                <div className={`w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center platform-${req.platform}`}>
+                  {getPlatformIcon(req.platform)}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-start justify-between mb-2">
+                    <div>
+                      <h3 className="font-bold text-lg">{req.title}</h3>
+                      <p className="text-sm text-gray-500">
+                        od @{req.user_nickname} • {new Date(req.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
+                      {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
+                    </span>
+                  </div>
+                  
+                  <p className="text-gray-700 mb-3">{req.description}</p>
+                  
+                  <div className="flex flex-wrap gap-3 mb-3">
+                    <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold">
+                      Płatność: {req.payment_amount} PLN
+                    </span>
+                    <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-semibold">
+                      Nagroda: {req.reward_points} pkt
+                    </span>
+                    <a
+                      href={req.task_link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200"
+                    >
+                      Link →
+                    </a>
+                  </div>
+                  
+                  <p className="text-sm text-gray-500 mb-3">
+                    Szukaj przelewu z komentarzem: <span className="font-mono bg-gray-100 px-2 py-1 rounded">@{req.user_nickname}</span>
+                  </p>
+                </div>
+              </div>
+              
+              {req.status === "pending" && (
+                <div className="flex gap-2 mt-4 pt-4 border-t border-gray-200">
+                  <button
+                    onClick={() => handleReview(req.request_id, "approved")}
+                    className="flex-1 py-2 bg-green-100 text-green-700 rounded-xl font-semibold hover:bg-green-200 flex items-center justify-center gap-2"
+                    data-testid={`approve-req-${req.request_id}`}
+                  >
+                    <Check className="w-5 h-5" />
+                    Zatwierdź (płatność ok)
+                  </button>
+                  <button
+                    onClick={() => handleReview(req.request_id, "rejected")}
+                    className="flex-1 py-2 bg-red-100 text-red-700 rounded-xl font-semibold hover:bg-red-200 flex items-center justify-center gap-2"
+                    data-testid={`reject-req-${req.request_id}`}
+                  >
+                    <X className="w-5 h-5" />
+                    Odrzuć
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 };
 
 // Admin Withdrawals Management
