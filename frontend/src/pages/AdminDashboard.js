@@ -520,15 +520,48 @@ const AdminSubmissions = () => {
 // Admin Users List
 const AdminUsers = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [pointsAmount, setPointsAmount] = useState("");
+  const [pointsNote, setPointsNote] = useState("");
+  const [showModal, setShowModal] = useState(false);
 
   useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  const fetchUsers = () => {
     axios.get(`${API}/admin/users`)
       .then(res => setUsers(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  const openPointsModal = (user) => {
+    setSelectedUser(user);
+    setPointsAmount("");
+    setPointsNote("");
+    setShowModal(true);
+  };
+
+  const handleAddPoints = async (e) => {
+    e.preventDefault();
+    if (!selectedUser || !pointsAmount) return;
+
+    try {
+      await axios.put(`${API}/admin/users/${selectedUser.user_id}/points`, {
+        points: parseInt(pointsAmount),
+        note: pointsNote
+      });
+      toast.success("Punkty zaktualizowane!");
+      setShowModal(false);
+      fetchUsers();
+    } catch (error) {
+      toast.error("Wystąpił błąd");
+    }
+  };
 
   if (loading) {
     return (
@@ -552,6 +585,7 @@ const AdminUsers = () => {
                 <th className="px-4 py-3 text-left font-semibold">Punkty</th>
                 <th className="px-4 py-3 text-left font-semibold">Wypłata</th>
                 <th className="px-4 py-3 text-left font-semibold">Rola</th>
+                <th className="px-4 py-3 text-left font-semibold">Akcje</th>
               </tr>
             </thead>
             <tbody>
@@ -574,12 +608,86 @@ const AdminUsers = () => {
                       {user.role}
                     </span>
                   </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => openPointsModal(user)}
+                      className="flex items-center gap-2 px-3 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-lg font-semibold text-sm hover:translate-y-[-1px] transition-transform"
+                      data-testid={`add-points-${user.user_id}`}
+                    >
+                      <Coins className="w-4 h-4" />
+                      Punkty
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Points Modal */}
+      {showModal && selectedUser && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="card-kawaii p-6 bg-white w-full max-w-md"
+          >
+            <h2 className="text-xl font-bold font-[Fredoka] mb-4">
+              Zarządzaj punktami - @{selectedUser.nickname}
+            </h2>
+            <p className="text-gray-600 mb-4">
+              Aktualny balans: <span className="font-bold">{selectedUser.points} pkt</span>
+            </p>
+            
+            <form onSubmit={handleAddPoints} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Ilość punktów (ujemna = odejmij)
+                </label>
+                <input
+                  type="number"
+                  value={pointsAmount}
+                  onChange={(e) => setPointsAmount(e.target.value)}
+                  className="w-full input-kawaii"
+                  placeholder="np. 50 lub -20"
+                  required
+                  data-testid="points-amount-input"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium mb-2">Notatka (opcjonalnie)</label>
+                <input
+                  type="text"
+                  value={pointsNote}
+                  onChange={(e) => setPointsNote(e.target.value)}
+                  className="w-full input-kawaii"
+                  placeholder="np. Bonus za aktywność"
+                  data-testid="points-note-input"
+                />
+              </div>
+              
+              <div className="flex gap-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="flex-1 py-3 bg-gray-100 rounded-xl font-bold"
+                >
+                  Anuluj
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii"
+                  data-testid="points-submit-btn"
+                >
+                  Zapisz
+                </button>
+              </div>
+            </form>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };
