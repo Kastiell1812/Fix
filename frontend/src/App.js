@@ -1638,7 +1638,9 @@ const AddTaskPage = () => {
       const res = await axios.get(`${API}/task-requests/my`);
       setMyRequests(res.data);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Wystąpił błąd");
+      const errorDetail = error.response?.data?.detail;
+      const errorMsg = typeof errorDetail === 'string' ? errorDetail : "Wystąpił błąd";
+      toast.error(errorMsg);
     } finally {
       setSubmitting(false);
     }
