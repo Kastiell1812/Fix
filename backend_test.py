@@ -155,7 +155,8 @@ class TaskPayAPITester:
             data={
                 "email": "admin@taskpay.pl",
                 "password": "admin123"
-            }
+            },
+            use_admin=True  # Use admin session
         )
         
         if success and 'user_id' in response:
