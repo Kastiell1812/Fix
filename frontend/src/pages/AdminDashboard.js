@@ -127,6 +127,7 @@ const AdminOverview = () => {
     { label: t("admin.stats.activeTasks"), value: stats?.total_tasks || 0, color: "secondary", icon: ListTodo },
     { label: t("admin.stats.pendingSubmissions"), value: stats?.pending_submissions || 0, color: "accent", icon: Upload },
     { label: t("admin.stats.pendingWithdrawals"), value: stats?.pending_withdrawals || 0, color: "destructive", icon: Wallet },
+    { label: t("admin.stats.pendingTaskRequests"), value: stats?.pending_task_requests || 0, color: "secondary", icon: FileText },
   ];
 
   return (
