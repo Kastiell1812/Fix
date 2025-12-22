@@ -129,6 +129,24 @@ class WithdrawalUpdate(BaseModel):
     status: str  # completed or rejected
     admin_note: Optional[str] = None
 
+# Task Request Model (user submits task for approval)
+class TaskRequestCreate(BaseModel):
+    title: str
+    description: str
+    platform: str
+    reward_points: int
+    task_link: str
+    payment_amount: int  # How much user wants to pay (min 10 PLN)
+
+class TaskRequestUpdate(BaseModel):
+    status: str  # approved or rejected
+    admin_note: Optional[str] = None
+
+# Admin add points to user
+class AdminAddPoints(BaseModel):
+    points: int
+    note: Optional[str] = None
+
 # ===================== AUTH HELPERS =====================
 
 async def get_current_user(request: Request) -> dict:
