@@ -635,7 +635,9 @@ const RegisterPage = () => {
       toast.success(t("common.success"));
       navigate("/dashboard", { state: { user: response.data } });
     } catch (error) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+      const errorDetail = error.response?.data?.detail;
+      const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }
