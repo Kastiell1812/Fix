@@ -704,6 +704,67 @@ async def get_my_task_requests(request: Request):
     ).sort("created_at", -1).to_list(1000)
     return requests
 
+@api_router.get("/my-tasks")
+async def get_my_created_tasks(request: Request):
+    """Get tasks created by the current user (approved task requests)"""
+    user = await get_current_user(request)
+    tasks = await db.tasks.find(
+        {"created_by_user": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(1000)
+    
+    # Add completion count for each task
+    for task in tasks:
+        completion_count = await db.submissions.count_documents({
+            "task_id": task["task_id"],
+            "status": "approved"
+        })
+        pending_count = await db.submissions.count_documents({
+            "task_id": task["task_id"],
+            "status": "pending"
+        })
+        task["completions"] = completion_count
+        task["pending_submissions"] = pending_count
+    
+    return tasks
+
+@api_router.put("/my-tasks/{task_id}/pause")
+async def pause_my_task(task_id: str, request: Request):
+    """Pause/unpause a task created by the current user"""
+    user = await get_current_user(request)
+    
+    task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    if not task:
+        raise HTTPException(status_code=404, detail="Zadanie nie znalezione")
+    
+    if task.get("created_by_user") != user["user_id"]:
+        raise HTTPException(status_code=403, detail="To nie jest Twoje zadanie")
+    
+    # Toggle is_active
+    new_status = not task.get("is_active", True)
+    await db.tasks.update_one(
+        {"task_id": task_id},
+        {"$set": {"is_active": new_status}}
+    )
+    
+    updated_task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    return updated_task
+
+@api_router.delete("/my-tasks/{task_id}")
+async def delete_my_task(task_id: str, request: Request):
+    """Delete a task created by the current user"""
+    user = await get_current_user(request)
+    
+    task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    if not task:
+        raise HTTPException(status_code=404, detail="Zadanie nie znalezione")
+    
+    if task.get("created_by_user") != user["user_id"]:
+        raise HTTPException(status_code=403, detail="To nie jest Twoje zadanie")
+    
+    await db.tasks.delete_one({"task_id": task_id})
+    return {"message": "Zadanie usunięte"}
+
 @api_router.get("/admin/task-requests")
 async def admin_get_task_requests(request: Request, status: Optional[str] = None):
     """Admin gets all task requests"""
