@@ -1867,39 +1867,128 @@ const AddTaskPage = () => {
             </form>
           </motion.div>
 
-          {/* My Requests */}
+          {/* My Tasks & Requests */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
           >
-            <h2 className="text-xl font-bold font-[Fredoka] mb-4">Moje zgłoszenia</h2>
-            
-            {myRequests.length === 0 ? (
-              <p className="text-gray-500">Nie masz jeszcze żadnych zgłoszeń</p>
-            ) : (
-              <div className="space-y-4">
-                {myRequests.map(req => (
-                  <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`my-request-${req.request_id}`}>
-                    <div className="flex items-start gap-3">
-                      <div className={`w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center platform-${req.platform}`}>
-                        {getPlatformIcon(req.platform)}
+            {/* Tabs */}
+            <div className="flex gap-2 mb-4">
+              <button
+                onClick={() => setActiveTab("tasks")}
+                className={`px-4 py-2 rounded-xl border-2 border-black font-semibold ${
+                  activeTab === "tasks" ? "bg-[hsl(var(--primary))]" : "bg-white"
+                }`}
+              >
+                Moje zadania ({myTasks.length})
+              </button>
+              <button
+                onClick={() => setActiveTab("requests")}
+                className={`px-4 py-2 rounded-xl border-2 border-black font-semibold ${
+                  activeTab === "requests" ? "bg-[hsl(var(--primary))]" : "bg-white"
+                }`}
+              >
+                Zgłoszenia ({myRequests.length})
+              </button>
+            </div>
+
+            {/* My Active Tasks */}
+            {activeTab === "tasks" && (
+              <div>
+                {myTasks.length === 0 ? (
+                  <p className="text-gray-500">Nie masz jeszcze żadnych aktywnych zadań. Dodaj zadanie i poczekaj na akceptację admina.</p>
+                ) : (
+                  <div className="space-y-4">
+                    {myTasks.map(task => (
+                      <div key={task.task_id} className="card-kawaii p-4 bg-white" data-testid={`my-task-${task.task_id}`}>
+                        <div className="flex items-start gap-3">
+                          <div className={`w-12 h-12 rounded-lg border-2 border-black flex items-center justify-center platform-${task.platform}`}>
+                            {getPlatformIcon(task.platform)}
+                          </div>
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 mb-1">
+                              <h3 className="font-semibold">{task.title}</h3>
+                              {!task.is_active && (
+                                <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded text-xs font-semibold">
+                                  PAUZA
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-sm text-gray-500 mb-2">{task.reward_points} pkt nagrody</p>
+                            
+                            {/* Stats */}
+                            <div className="flex gap-4 text-sm">
+                              <div className="flex items-center gap-1">
+                                <Check className="w-4 h-4 text-green-500" />
+                                <span><strong>{task.completions || 0}</strong> wykonanych</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <Upload className="w-4 h-4 text-yellow-500" />
+                                <span><strong>{task.pending_submissions || 0}</strong> oczekuje</span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          {/* Actions */}
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => handlePauseTask(task.task_id)}
+                              className={`px-3 py-2 rounded-lg font-semibold text-sm border-2 border-black ${
+                                task.is_active 
+                                  ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200" 
+                                  : "bg-green-100 text-green-700 hover:bg-green-200"
+                              }`}
+                              data-testid={`pause-task-${task.task_id}`}
+                            >
+                              {task.is_active ? "Pauza" : "Wznów"}
+                            </button>
+                            <button
+                              onClick={() => handleDeleteTask(task.task_id)}
+                              className="px-3 py-2 bg-red-100 text-red-600 rounded-lg font-semibold text-sm border-2 border-black hover:bg-red-200"
+                              data-testid={`delete-task-${task.task_id}`}
+                            >
+                              Usuń
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex-1">
-                        <h3 className="font-semibold">{req.title}</h3>
-                        <p className="text-sm text-gray-500">
-                          Wpłata: {req.payment_amount} PLN → Netto: {req.net_amount || (req.payment_amount - 1)} PLN • {req.reward_points} pkt nagrody
-                        </p>
-                      </div>
-                      <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
-                        {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
-                      </span>
-                    </div>
-                    {req.admin_note && (
-                      <p className="text-sm text-gray-600 mt-2 pl-13">Uwaga admina: {req.admin_note}</p>
-                    )}
+                    ))}
                   </div>
-                ))}
+                )}
+              </div>
+            )}
+
+            {/* My Requests (pending approval) */}
+            {activeTab === "requests" && (
+              <div>
+                {myRequests.length === 0 ? (
+                  <p className="text-gray-500">Nie masz jeszcze żadnych zgłoszeń</p>
+                ) : (
+                  <div className="space-y-4">
+                    {myRequests.map(req => (
+                      <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`my-request-${req.request_id}`}>
+                        <div className="flex items-start gap-3">
+                          <div className={`w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center platform-${req.platform}`}>
+                            {getPlatformIcon(req.platform)}
+                          </div>
+                          <div className="flex-1">
+                            <h3 className="font-semibold">{req.title}</h3>
+                            <p className="text-sm text-gray-500">
+                              Wpłata: {req.payment_amount} PLN → Netto: {req.net_amount || (req.payment_amount - 1)} PLN • {req.reward_points} pkt nagrody
+                            </p>
+                          </div>
+                          <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
+                            {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
+                          </span>
+                        </div>
+                        {req.admin_note && (
+                          <p className="text-sm text-gray-600 mt-2 pl-13">Uwaga admina: {req.admin_note}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </motion.div>
