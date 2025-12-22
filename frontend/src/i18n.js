@@ -99,18 +99,27 @@ const resources = {
         submissions: "Zgłoszenia",
         users: "Użytkownicy",
         withdrawals: "Wypłaty",
+        taskRequests: "Zgłoszenia zadań",
         stats: {
           totalUsers: "Użytkownicy",
           activeTasks: "Aktywne zadania",
           pendingSubmissions: "Oczekujące zgłoszenia",
-          pendingWithdrawals: "Oczekujące wypłaty"
+          pendingWithdrawals: "Oczekujące wypłaty",
+          pendingTaskRequests: "Nowe zgłoszenia zadań"
         },
         createTask: "Dodaj zadanie",
         editTask: "Edytuj zadanie",
         deleteTask: "Usuń zadanie",
         approve: "Zatwierdź",
         reject: "Odrzuć",
-        markCompleted: "Oznacz jako zrealizowane"
+        markCompleted: "Oznacz jako zrealizowane",
+        addPoints: "Dodaj punkty",
+        removePoints: "Odejmij punkty"
+      },
+      // Add Task (user submits task)
+      addTask: {
+        title: "Dodaj swoje zadanie",
+        subtitle: "Chcesz promować swoje social media? Dodaj zadanie, a inni użytkownicy je wykonają!"
       },
       // Common
       common: {
