@@ -645,13 +645,155 @@ async def admin_get_stats(request: Request):
     total_tasks = await db.tasks.count_documents({"is_active": True})
     pending_submissions = await db.submissions.count_documents({"status": "pending"})
     pending_withdrawals = await db.withdrawals.count_documents({"status": "pending"})
+    pending_task_requests = await db.task_requests.count_documents({"status": "pending"})
     
     return {
         "total_users": total_users,
         "total_tasks": total_tasks,
         "pending_submissions": pending_submissions,
-        "pending_withdrawals": pending_withdrawals
+        "pending_withdrawals": pending_withdrawals,
+        "pending_task_requests": pending_task_requests
     }
+
+# ===================== TASK REQUEST ENDPOINTS (User submits task) =====================
+
+@api_router.post("/task-requests")
+async def create_task_request(data: TaskRequestCreate, request: Request):
+    """User submits a task request - needs to pay via Revolut"""
+    user = await get_current_user(request)
+    
+    if data.payment_amount < 10:
+        raise HTTPException(status_code=400, detail="Minimalna kwota to 10 PLN")
+    
+    if data.reward_points < 1:
+        raise HTTPException(status_code=400, detail="Minimalna nagroda to 1 punkt")
+    
+    request_id = f"req_{uuid.uuid4().hex[:12]}"
+    task_request = {
+        "request_id": request_id,
+        "user_id": user["user_id"],
+        "user_nickname": user.get("nickname", "Unknown"),
+        "title": data.title,
+        "description": data.description,
+        "platform": data.platform,
+        "reward_points": data.reward_points,
+        "task_link": data.task_link,
+        "payment_amount": data.payment_amount,
+        "status": "pending",  # pending, approved, rejected
+        "admin_note": None,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "reviewed_at": None
+    }
+    await db.task_requests.insert_one(task_request)
+    task_request.pop("_id", None)
+    return task_request
+
+@api_router.get("/task-requests/my")
+async def get_my_task_requests(request: Request):
+    """Get user's own task requests"""
+    user = await get_current_user(request)
+    requests = await db.task_requests.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(1000)
+    return requests
+
+@api_router.get("/admin/task-requests")
+async def admin_get_task_requests(request: Request, status: Optional[str] = None):
+    """Admin gets all task requests"""
+    await get_admin_user(request)
+    query = {}
+    if status:
+        query["status"] = status
+    requests = await db.task_requests.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return requests
+
+@api_router.put("/admin/task-requests/{request_id}")
+async def admin_review_task_request(request_id: str, data: TaskRequestUpdate, request: Request):
+    """Admin approves/rejects task request - if approved, creates actual task"""
+    await get_admin_user(request)
+    
+    task_request = await db.task_requests.find_one({"request_id": request_id}, {"_id": 0})
+    if not task_request:
+        raise HTTPException(status_code=404, detail="Task request not found")
+    
+    if task_request["status"] != "pending":
+        raise HTTPException(status_code=400, detail="Request already reviewed")
+    
+    update_data = {
+        "status": data.status,
+        "admin_note": data.admin_note,
+        "reviewed_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.task_requests.update_one({"request_id": request_id}, {"$set": update_data})
+    
+    # If approved, create actual task
+    if data.status == "approved":
+        task_id = f"task_{uuid.uuid4().hex[:12]}"
+        task = {
+            "task_id": task_id,
+            "title": task_request["title"],
+            "description": task_request["description"],
+            "platform": task_request["platform"],
+            "reward_points": task_request["reward_points"],
+            "task_link": task_request["task_link"],
+            "is_active": True,
+            "created_by_user": task_request["user_id"],
+            "created_at": datetime.now(timezone.utc).isoformat()
+        }
+        await db.tasks.insert_one(task)
+    
+    updated = await db.task_requests.find_one({"request_id": request_id}, {"_id": 0})
+    return updated
+
+# ===================== ADMIN USER POINTS MANAGEMENT =====================
+
+@api_router.put("/admin/users/{user_id}/points")
+async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request):
+    """Admin adds/removes points from user"""
+    await get_admin_user(request)
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Update points
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$inc": {"points": data.points}}
+    )
+    
+    # Log the action
+    await db.points_history.insert_one({
+        "history_id": f"ph_{uuid.uuid4().hex[:12]}",
+        "user_id": user_id,
+        "user_nickname": user.get("nickname"),
+        "points_change": data.points,
+        "note": data.note,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    })
+    
+    updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return updated_user
+
+@api_router.get("/admin/users/{user_id}")
+async def admin_get_user(user_id: str, request: Request):
+    """Admin gets single user details"""
+    await get_admin_user(request)
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+@api_router.get("/admin/users/{user_id}/history")
+async def admin_get_user_points_history(user_id: str, request: Request):
+    """Admin gets user's points history"""
+    await get_admin_user(request)
+    history = await db.points_history.find(
+        {"user_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    return history
 
 # ===================== SEED DATA =====================
 
