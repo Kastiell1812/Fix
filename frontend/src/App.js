@@ -1051,7 +1051,9 @@ const TaskDetailPage = () => {
       toast.success(t("common.success"));
       navigate("/dashboard");
     } catch (error) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+      const errorDetail = error.response?.data?.detail;
+      const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
+      toast.error(errorMsg);
     } finally {
       setSubmitting(false);
     }
