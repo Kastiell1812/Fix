@@ -37,31 +37,33 @@ class TaskPayAPITester:
             "timestamp": datetime.now().isoformat()
         })
 
-    def run_test(self, name, method, endpoint, expected_status, data=None, files=None, headers=None):
+    def run_test(self, name, method, endpoint, expected_status, data=None, files=None, headers=None, use_admin=False):
         """Run a single API test"""
         url = f"{self.api_url}/{endpoint}"
-        test_headers = {'Content-Type': 'application/json'}
+        test_headers = {}
         
         if headers:
             test_headers.update(headers)
         
-        if self.session_token and 'Authorization' not in test_headers:
-            test_headers['Authorization'] = f'Bearer {self.session_token}'
+        # Use appropriate session (admin or user)
+        session = self.admin_session if use_admin else self.session
+        
+        # Only set Content-Type for JSON requests
+        if not files and data:
+            test_headers['Content-Type'] = 'application/json'
 
         try:
             if method == 'GET':
-                response = requests.get(url, headers=test_headers)
+                response = session.get(url, headers=test_headers)
             elif method == 'POST':
                 if files:
-                    # Remove Content-Type for file uploads
-                    test_headers.pop('Content-Type', None)
-                    response = requests.post(url, data=data, files=files, headers=test_headers)
+                    response = session.post(url, data=data, files=files, headers=test_headers)
                 else:
-                    response = requests.post(url, json=data, headers=test_headers)
+                    response = session.post(url, json=data, headers=test_headers)
             elif method == 'PUT':
-                response = requests.put(url, json=data, headers=test_headers)
+                response = session.put(url, json=data, headers=test_headers)
             elif method == 'DELETE':
-                response = requests.delete(url, headers=test_headers)
+                response = session.delete(url, headers=test_headers)
 
             success = response.status_code == expected_status
             details = f"Status: {response.status_code}"
