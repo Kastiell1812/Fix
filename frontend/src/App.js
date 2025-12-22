@@ -1803,7 +1803,9 @@ const AddTaskPage = () => {
                       </div>
                       <div className="flex-1">
                         <h3 className="font-semibold">{req.title}</h3>
-                        <p className="text-sm text-gray-500">{req.payment_amount} PLN • {req.reward_points} pkt nagrody</p>
+                        <p className="text-sm text-gray-500">
+                          Wpłata: {req.payment_amount} PLN → Netto: {req.net_amount || (req.payment_amount - 1)} PLN • {req.reward_points} pkt nagrody
+                        </p>
                       </div>
                       <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
                         {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
