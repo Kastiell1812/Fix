@@ -1758,6 +1758,18 @@ const AddTaskPage = () => {
                 </ol>
               </div>
 
+              {/* Commission Info */}
+              <div className="p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
+                <p className="text-sm text-orange-700">
+                  <strong>Prowizja:</strong> Od każdej płatności pobieramy prowizję w wysokości <strong>1 PLN</strong>.
+                  {formData.payment_amount >= 10 && (
+                    <span className="block mt-1">
+                      Twoja płatność: {formData.payment_amount} PLN (w tym 1 PLN prowizji)
+                    </span>
+                  )}
+                </p>
+              </div>
+
               <button
                 type="submit"
                 disabled={submitting}
