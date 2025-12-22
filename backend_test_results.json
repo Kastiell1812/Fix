@@ -1,0 +1,99 @@
+{
+  "timestamp": "2025-12-22T15:26:42.768998",
+  "total_tests": 13,
+  "passed_tests": 3,
+  "success_rate": 23.076923076923077,
+  "test_details": [
+    {
+      "test": "Seed initial data",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:26:40.861276"
+    },
+    {
+      "test": "User registration",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:26:41.504763"
+    },
+    {
+      "test": "Admin login",
+      "success": true,
+      "details": "Status: 200",
+      "error": "",
+      "timestamp": "2025-12-22T15:26:42.045733"
+    },
+    {
+      "test": "Get current user",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.142011"
+    },
+    {
+      "test": "Get tasks list",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.215359"
+    },
+    {
+      "test": "Get tasks for submission",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.292791"
+    },
+    {
+      "test": "Update profile",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.362563"
+    },
+    {
+      "test": "Get my withdrawals",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.428113"
+    },
+    {
+      "test": "Admin get tasks",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.495192"
+    },
+    {
+      "test": "Admin get submissions",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.566179"
+    },
+    {
+      "test": "Admin get stats",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.633063"
+    },
+    {
+      "test": "Admin get users",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.699877"
+    },
+    {
+      "test": "Admin get withdrawals",
+      "success": false,
+      "details": "Status: 401",
+      "error": "Expected 200, got 401 - Not authenticated",
+      "timestamp": "2025-12-22T15:26:42.767424"
+    }
+  ]
+}
