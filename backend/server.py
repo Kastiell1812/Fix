@@ -668,6 +668,10 @@ async def create_task_request(data: TaskRequestCreate, request: Request):
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Minimalna nagroda to 1 punkt")
     
+    # Calculate net amount after 1 PLN commission
+    commission = 1
+    net_amount = data.payment_amount - commission
+    
     request_id = f"req_{uuid.uuid4().hex[:12]}"
     task_request = {
         "request_id": request_id,
@@ -678,7 +682,9 @@ async def create_task_request(data: TaskRequestCreate, request: Request):
         "platform": data.platform,
         "reward_points": data.reward_points,
         "task_link": data.task_link,
-        "payment_amount": data.payment_amount,
+        "payment_amount": data.payment_amount,  # Gross amount (what user pays)
+        "commission": commission,  # Commission amount
+        "net_amount": net_amount,  # Net amount after commission (what admin sees)
         "status": "pending",  # pending, approved, rejected
         "admin_note": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
