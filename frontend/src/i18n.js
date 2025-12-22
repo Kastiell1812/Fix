@@ -8,6 +8,7 @@ const resources = {
       nav: {
         dashboard: "Panel",
         tasks: "Zadania",
+        addTask: "Dodaj zadanie",
         withdrawals: "Wypłaty",
         profile: "Profil",
         admin: "Admin",
