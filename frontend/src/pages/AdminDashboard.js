@@ -960,6 +960,7 @@ export default function AdminDashboard() {
       <main className="max-w-7xl mx-auto px-4 py-8">
         <Routes>
           <Route index element={<AdminOverview />} />
+          <Route path="task-requests" element={<AdminTaskRequests />} />
           <Route path="tasks" element={<AdminTasks />} />
           <Route path="submissions" element={<AdminSubmissions />} />
           <Route path="users" element={<AdminUsers />} />
