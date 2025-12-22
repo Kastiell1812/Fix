@@ -11,7 +11,7 @@ import { Toaster, toast } from "sonner";
 import { 
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, Star, Sparkles, Globe
+  ChevronRight, Star, Sparkles, Globe, Plus, MessageCircle, Phone
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
