@@ -690,7 +690,7 @@ const AdminUsers = () => {
       )}
     </div>
   );
-}};
+};
 
 // Admin Task Requests (User submitted tasks)
 const AdminTaskRequests = () => {
