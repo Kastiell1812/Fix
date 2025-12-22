@@ -1763,8 +1763,9 @@ const AddTaskPage = () => {
                 <p className="text-sm text-orange-700">
                   <strong>Prowizja:</strong> Od każdej płatności pobieramy prowizję w wysokości <strong>1 PLN</strong>.
                   {formData.payment_amount >= 10 && (
-                    <span className="block mt-1">
-                      Twoja płatność: {formData.payment_amount} PLN (w tym 1 PLN prowizji)
+                    <span className="block mt-2 text-base">
+                      Wpłacasz: <strong>{formData.payment_amount} PLN</strong> → 
+                      Do zadania trafi: <strong className="text-green-700">{formData.payment_amount - 1} PLN</strong>
                     </span>
                   )}
                 </p>
