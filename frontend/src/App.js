@@ -428,6 +428,80 @@ const LandingPage = () => {
           </div>
         </div>
       </section>
+
+      {/* Landing Footer */}
+      <footer className="bg-white border-t-2 border-black">
+        <div className="max-w-7xl mx-auto px-4 py-8">
+          <div className="grid md:grid-cols-3 gap-8">
+            {/* Logo & Description */}
+            <div>
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
+                  <Sparkles className="w-6 h-6" />
+                </div>
+                <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+              </div>
+              <p className="text-gray-600 text-sm">
+                Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
+              </p>
+            </div>
+
+            {/* Contact */}
+            <div>
+              <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
+              <div className="space-y-3">
+                <a
+                  href="https://instagram.com/stroibat_channel"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
+                >
+                  <Instagram className="w-5 h-5" />
+                  <span>@stroibat_channel</span>
+                </a>
+                <a
+                  href="https://t.me/stroibat_channel"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
+                >
+                  <Send className="w-5 h-5" />
+                  <span>@stroibat_channel</span>
+                </a>
+                <a
+                  href="https://wa.me/48507771305"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
+                >
+                  <Phone className="w-5 h-5" />
+                  <span>+48 507 771 305</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Payment */}
+            <div>
+              <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
+              <p className="text-gray-600 text-sm mb-2">
+                Akceptujemy płatności przez Revolut:
+              </p>
+              <a
+                href="https://revolut.me/valent59m2"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
+              >
+                revolut.me/valent59m2
+              </a>
+            </div>
+          </div>
+
+          <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
+            © 2024 TaskPay. Wszystkie prawa zastrzeżone.
+          </div>
+        </div>
+      </footer>
     </div>
   );
 };
