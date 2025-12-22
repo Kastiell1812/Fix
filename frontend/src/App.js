@@ -1396,7 +1396,9 @@ const ProfilePage = () => {
       setUser(response.data);
       toast.success(t("common.success"));
     } catch (error) {
-      toast.error(error.response?.data?.detail || t("common.error"));
+      const errorDetail = error.response?.data?.detail;
+      const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
+      toast.error(errorMsg);
     } finally {
       setSaving(false);
     }
