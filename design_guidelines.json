@@ -1,0 +1,154 @@
+{
+  "identity": {
+    "name": "E1",
+    "archetype": "Kawaii Cyber-Pop",
+    "core_philosophy": "Soft colors, hard lines. Anime aesthetics meet functional clarity.",
+    "emotional_tone": "Playful, Rewarding, Trustworthy, Energetic"
+  },
+  "typography": {
+    "headings": {
+      "family": "Fredoka, sans-serif",
+      "weights": ["600", "700"],
+      "usage": "All section titles, hero text, and major stats. Use tight tracking."
+    },
+    "body": {
+      "family": "Nunito, sans-serif",
+      "weights": ["400", "600", "700"],
+      "usage": "Paragraphs, labels, inputs, and data tables."
+    },
+    "mono": {
+      "family": "JetBrains Mono, monospace",
+      "usage": "Transaction IDs, code snippets, or technical data."
+    }
+  },
+  "colors": {
+    "light": {
+      "background": "#FFFDF9",
+      "foreground": "#2D2D2D",
+      "card": "#FFFFFF",
+      "card_foreground": "#2D2D2D",
+      "primary": "#FF9AA2",
+      "primary_foreground": "#2D2D2D",
+      "secondary": "#C7CEEA",
+      "secondary_foreground": "#2D2D2D",
+      "accent": "#B5EAD7",
+      "accent_foreground": "#2D2D2D",
+      "destructive": "#FF6B6B",
+      "border": "#2D2D2D",
+      "input": "#F0F0F0",
+      "ring": "#FF9AA2"
+    },
+    "dark": {
+      "background": "#1A1A2E",
+      "foreground": "#EAEAEA",
+      "card": "#16213E",
+      "card_foreground": "#EAEAEA",
+      "primary": "#E94560",
+      "primary_foreground": "#FFFFFF",
+      "secondary": "#533483",
+      "secondary_foreground": "#FFFFFF",
+      "accent": "#0F3460",
+      "accent_foreground": "#FFFFFF",
+      "destructive": "#FF3333",
+      "border": "#4A4A6A",
+      "input": "#1F1F35",
+      "ring": "#E94560"
+    }
+  },
+  "visual_enhancers": {
+    "borders": "2px solid #2D2D2D (Light Mode) / 1px solid #4A4A6A (Dark Mode)",
+    "radius": "rounded-2xl",
+    "shadows": {
+      "default": "4px 4px 0px 0px #2D2D2D",
+      "hover": "2px 2px 0px 0px #2D2D2D",
+      "active": "0px 0px 0px 0px #2D2D2D"
+    },
+    "gradients": "Avoid complex gradients. Use solid pastel blocks or simple 2-color linear gradients for backgrounds only.",
+    "textures": "Subtle noise overlay (opacity 0.03) on backgrounds to reduce digital flatness."
+  },
+  "layout_strategies": {
+    "marketing": {
+      "grid": "Bento Grid (Mode A)",
+      "spacing": "Generous (p-8 to p-24)",
+      "alignment": "Asymmetrical. Offset images and text."
+    },
+    "dashboard": {
+      "grid": "Control Room Grid (Mode B)",
+      "spacing": "Compact but breathable (p-4 to p-6)",
+      "card_style": "Solid white cards with hard borders and hard shadows."
+    }
+  },
+  "components": {
+    "buttons": {
+      "style": "Pill-shaped or Rounded-xl",
+      "interaction": "Translate down 2px and remove shadow on click (Tactile feel).",
+      "classes": "border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[2px] hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all active:translate-y-[4px] active:shadow-none"
+    },
+    "cards": {
+      "style": "High contrast borders",
+      "classes": "bg-card border-2 border-border rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
+    },
+    "inputs": {
+      "style": "Chunky and friendly",
+      "classes": "h-12 rounded-xl border-2 border-border bg-input/50 focus:ring-2 focus:ring-primary focus:border-primary transition-all"
+    }
+  },
+  "motion": {
+    "type": "spring",
+    "stiffness": 300,
+    "damping": 20,
+    "page_transition": "Slide up with fade (y: 20, opacity: 0)",
+    "hover_effects": "Scale 1.02 or Tilt"
+  },
+  "image_urls": {
+    "hero_illustration": {
+      "url": "https://images.pexels.com/photos/16887187/pexels-photo-16887187.png",
+      "description": "Anime style illustration for hero section",
+      "category": "marketing"
+    },
+    "dashboard_mascot": {
+      "url": "https://images.pexels.com/photos/16562728/pexels-photo-16562728.jpeg",
+      "description": "Lo-fi study girl for dashboard/tasks context",
+      "category": "dashboard"
+    },
+    "social_icons": {
+      "url": "https://images.pexels.com/photos/31587202/pexels-photo-31587202.jpeg",
+      "description": "3D floating social icons for task categories",
+      "category": "icons"
+    },
+    "payment_methods": {
+      "url": "https://images.pexels.com/photos/2123430/pexels-photo-2123430.jpeg",
+      "description": "Minimalist payment concept",
+      "category": "icons"
+    }
+  },
+  "instructions_to_main_agent": [
+    "INSTALL FONTS: Add '@fontsource/fredoka' and '@fontsource/nunito' to package.json immediately.",
+    "TAILWIND CONFIG: Update tailwind.config.js to include the custom colors (pastel palette) and the 'hard shadow' utilities.",
+    "SHADCN OVERRIDE: Do not use default Shadcn styles. Override them with the 'border-2 border-black' and 'hard shadow' aesthetics defined in 'visual_enhancers'.",
+    "NO GRADIENTS: Do not use gradients for buttons. Use solid pastel colors with black text and black borders.",
+    "ANIMATIONS: Use 'framer-motion' for all page transitions and hover states. Make it feel 'bouncy'.",
+    "LANGUAGE: Ensure all text is wrapped in translation keys (i18n) for PL/UA support.",
+    "TESTING: Add data-testid to every interactive element (buttons, inputs, cards)."
+  ],
+  "UNIVERSAL_GUIDELINES_FOR_MAIN_AGENT": [
+    "Dark colors look good when used independently without gradients. DO NOT use dark colors as gradients",
+    "Don't make generic centered layouts, simplistic gradients, and uniform styling.",
+    "Create depth through layered design elements with z-index hierarchy",
+    "Use glass-morphism effects with backdrop filters (12-24px blur)",
+    "You MUST NOT apply universal transition. Eg: transition: all. This results in breaking transforms. Always add transitions for specific interactive elements like button, input excluding transforms",
+    "You MUST NOT center align the app container, ie do not add .App { text-align: center; } in the css file. This disrupts the human natural reading flow of text",
+    "Always use modern button styles like pill-shaped, or sharp button with interaction animations & color relevant to the app style",
+    "NEVER: use AI assistant Emoji characters like 🤖🧠💭💡🔮🎯📚🎭🎬🎪🎉🎊🎁🎀🎂🍰🎈🎨🎰💰💵💳🏦💎🪙💸🤑📊📈📉💹🔢🏆🥇 etc for icons.",
+    "Every interaction needs micro-animations - hover states, transitions, parallax effects, and entrance animations. Static = dead.",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "Subtle grain textures, noise overlays, custom cursors, selection states, and loading animations: separates good from extraordinary.",
+    "Main agent relies on these image URLs. Missing categories (especially sponsor logos) = main agent will use placeholder text which is FORBIDDEN",
+    "Prioritize using pre-existing components from src/components/ui when applicable",
+    "Create new components that match the style and conventions of existing components when needed",
+    "Examine existing components to understand the project's component patterns before creating new ones",
+    "Components MUST use named exports (export const ComponentName = ...)",
+    "Pages MUST use default exports (export default function PageName() {...})",
+    "Use 'sonner' for toasts. Sonner component are located in /app/src/components/ui/sonner.tsx"
+  ]
+}
