@@ -12,8 +12,8 @@ class TaskPayAPITester:
     def __init__(self, base_url="https://taskpay-20.preview.emergentagent.com"):
         self.base_url = base_url
         self.api_url = f"{base_url}/api"
-        self.session_token = None
-        self.admin_token = None
+        self.session = requests.Session()  # Use session to handle cookies
+        self.admin_session = requests.Session()  # Separate session for admin
         self.user_id = None
         self.admin_id = None
         self.tests_run = 0
