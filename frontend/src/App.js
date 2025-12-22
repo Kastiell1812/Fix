@@ -190,6 +190,7 @@ const Navigation = () => {
   const navItems = [
     { to: "/dashboard", icon: Home, label: t("nav.dashboard") },
     { to: "/tasks", icon: ListTodo, label: t("nav.tasks") },
+    { to: "/add-task", icon: Plus, label: t("nav.addTask") },
     { to: "/withdrawals", icon: Wallet, label: t("nav.withdrawals") },
     { to: "/profile", icon: User, label: t("nav.profile") },
   ];
