@@ -211,7 +211,8 @@ class TaskPayAPITester:
             "Admin get tasks",
             "GET",
             "admin/tasks",
-            200
+            200,
+            use_admin=True
         )
         
         if not success:
@@ -230,7 +231,8 @@ class TaskPayAPITester:
                 "platform": "youtube",
                 "reward_points": 10,
                 "task_link": "https://youtube.com/test"
-            }
+            },
+            use_admin=True
         )
         
         if success and 'task_id' in new_task:
@@ -245,7 +247,8 @@ class TaskPayAPITester:
                 data={
                     "title": f"Updated Test Task {timestamp}",
                     "reward_points": 15
-                }
+                },
+                use_admin=True
             )
             
             if success:
@@ -254,7 +257,8 @@ class TaskPayAPITester:
                     "Admin delete task",
                     "DELETE",
                     f"admin/tasks/{task_id}",
-                    200
+                    200,
+                    use_admin=True
                 )
         
         return success
