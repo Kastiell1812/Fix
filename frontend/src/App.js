@@ -1760,12 +1760,24 @@ const AddTaskPage = () => {
               {/* Payment Instructions */}
               <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl">
                 <h3 className="font-bold mb-2">Instrukcja płatności:</h3>
-                <ol className="text-sm space-y-1 list-decimal list-inside text-gray-700">
+                <ol className="text-sm space-y-1 list-decimal list-inside text-gray-700 mb-4">
                   <li>Wypełnij formularz i wyślij zgłoszenie</li>
-                  <li>Zapłać przez Revolut: <a href="https://revolut.me/valent59m2" target="_blank" rel="noopener noreferrer" className="text-blue-600 font-semibold hover:underline">revolut.me/valent59m2</a></li>
+                  <li>Kliknij przycisk "Wpłać teraz" poniżej</li>
                   <li>W komentarzu wpisz: <span className="font-mono bg-white px-2 py-1 rounded border">@{user?.nickname || "twoj_nick"}</span></li>
                   <li>Administrator zatwierdzi Twoje zadanie po weryfikacji płatności</li>
                 </ol>
+                
+                {/* Pay Now Button */}
+                <a
+                  href="https://revolut.me/valent59m2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-3 bg-blue-500 text-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-2 hover:bg-blue-600"
+                  data-testid="pay-now-btn"
+                >
+                  <Wallet className="w-5 h-5" />
+                  Wpłać teraz - Revolut
+                </a>
               </div>
 
               {/* Commission Info */}
