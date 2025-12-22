@@ -436,7 +436,7 @@ async def create_submission(
         "user_nickname": user.get("nickname", "Unknown"),
         "task_id": task_id,
         "task_title": task["title"],
-        "screenshot_url": f"/uploads/{filename}",
+        "screenshot_url": f"/api/uploads/{filename}",
         "status": "pending",
         "admin_note": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
