@@ -245,18 +245,27 @@ const resources = {
         submissions: "Заявки",
         users: "Користувачі",
         withdrawals: "Виведення",
+        taskRequests: "Заявки на завдання",
         stats: {
           totalUsers: "Користувачі",
           activeTasks: "Активні завдання",
           pendingSubmissions: "Очікуючі заявки",
-          pendingWithdrawals: "Очікуючі виведення"
+          pendingWithdrawals: "Очікуючі виведення",
+          pendingTaskRequests: "Нові заявки на завдання"
         },
         createTask: "Додати завдання",
         editTask: "Редагувати завдання",
         deleteTask: "Видалити завдання",
         approve: "Схвалити",
         reject: "Відхилити",
-        markCompleted: "Позначити як виконане"
+        markCompleted: "Позначити як виконане",
+        addPoints: "Додати бали",
+        removePoints: "Зняти бали"
+      },
+      // Add Task (user submits task)
+      addTask: {
+        title: "Додати своє завдання",
+        subtitle: "Хочете просувати свої соціальні мережі? Додайте завдання, і інші користувачі його виконають!"
       },
       // Common
       common: {
