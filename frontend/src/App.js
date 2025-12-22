@@ -1759,25 +1759,52 @@ const AddTaskPage = () => {
 
               {/* Payment Instructions */}
               <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl">
-                <h3 className="font-bold mb-2">Instrukcja płatności:</h3>
-                <ol className="text-sm space-y-1 list-decimal list-inside text-gray-700 mb-4">
-                  <li>Wypełnij formularz i wyślij zgłoszenie</li>
-                  <li>Kliknij przycisk "Wpłać teraz" poniżej</li>
-                  <li>W komentarzu wpisz: <span className="font-mono bg-white px-2 py-1 rounded border">@{user?.nickname || "twoj_nick"}</span></li>
-                  <li>Administrator zatwierdzi Twoje zadanie po weryfikacji płatności</li>
-                </ol>
+                <h3 className="font-bold mb-3">Instrukcja płatności:</h3>
+                
+                {/* Step 1 - Copy nickname */}
+                <div className="flex items-center gap-2 mb-3 p-3 bg-white rounded-lg border-2 border-gray-200">
+                  <span className="text-2xl font-bold text-gray-400">1.</span>
+                  <span className="text-sm">Skopiuj swój nick:</span>
+                  <code className="flex-1 font-mono bg-gray-100 px-3 py-2 rounded border text-center font-bold">
+                    @{user?.nickname || "twoj_nick"}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(`@${user?.nickname || "twoj_nick"}`);
+                      toast.success("Nick skopiowany!");
+                    }}
+                    className="px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600 flex items-center gap-1"
+                    data-testid="copy-nick-btn"
+                  >
+                    <Check className="w-4 h-4" />
+                    Kopiuj
+                  </button>
+                </div>
+
+                {/* Step 2 - Pay */}
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="text-2xl font-bold text-gray-400">2.</span>
+                  <span className="text-sm flex-1">Kliknij "Wpłać" i wklej nick w komentarzu:</span>
+                </div>
                 
                 {/* Pay Now Button */}
                 <a
                   href="https://revolut.me/valent59m2"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3 bg-blue-500 text-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-2 hover:bg-blue-600"
+                  className="w-full py-4 bg-blue-500 text-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-2 hover:bg-blue-600 text-lg mb-3"
                   data-testid="pay-now-btn"
                 >
-                  <Wallet className="w-5 h-5" />
-                  Wpłać teraz - Revolut
+                  <Wallet className="w-6 h-6" />
+                  Wpłać {formData.payment_amount} PLN - Revolut
                 </a>
+
+                {/* Step 3 */}
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  <span className="text-2xl font-bold text-gray-400">3.</span>
+                  <span>Po wpłacie kliknij "Wyślij zgłoszenie" - administrator zatwierdzi po weryfikacji</span>
+                </div>
               </div>
 
               {/* Commission Info */}
