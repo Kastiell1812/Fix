@@ -1291,6 +1291,18 @@ const WithdrawalsPage = () => {
               </div>
             )}
 
+            {/* Commission Info */}
+            <div className="p-4 bg-orange-50 border-2 border-orange-200 rounded-xl mb-4">
+              <p className="text-sm text-orange-700">
+                <strong>Uwaga:</strong> Od każdej wypłaty pobieramy prowizję w wysokości <strong>1 PLN</strong>.
+                {amount && parseInt(amount) >= 20 && (
+                  <span className="block mt-1">
+                    Do wypłaty: {parseInt(amount)} PLN → Otrzymasz: <strong>{parseInt(amount) - 1} PLN</strong>
+                  </span>
+                )}
+              </p>
+            </div>
+
             <button
               type="submit"
               disabled={submitting || !user?.payout_method || parseInt(amount) < 20 || parseInt(amount) > user?.points}
