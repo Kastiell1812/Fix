@@ -323,7 +323,8 @@ class TaskPayAPITester:
             "Admin get submissions",
             "GET",
             "admin/submissions",
-            200
+            200,
+            use_admin=True
         )
         
         if success and len(submissions) > 0:
@@ -341,7 +342,8 @@ class TaskPayAPITester:
                     data={
                         "status": "approved",
                         "admin_note": "Test approval"
-                    }
+                    },
+                    use_admin=True
                 )
         
         return success
