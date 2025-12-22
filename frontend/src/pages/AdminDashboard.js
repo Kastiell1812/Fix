@@ -8,7 +8,8 @@ import { useAuth } from "../App";
 import {
   Users, ListTodo, Upload, Wallet, LayoutDashboard,
   Plus, Edit, Trash2, Check, X, Eye, ChevronLeft,
-  Youtube, Music2, Instagram, Send, MapPin, Sparkles, Globe
+  Youtube, Music2, Instagram, Send, MapPin, Sparkles, Globe,
+  FileText, Coins
 } from "lucide-react";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
