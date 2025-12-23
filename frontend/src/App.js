@@ -1310,6 +1310,20 @@ const WithdrawalsPage = () => {
               </p>
             </div>
 
+            {/* Terms and Conditions */}
+            <div className="p-4 bg-gray-50 border-2 border-gray-200 rounded-xl mb-4">
+              <h3 className="font-bold text-sm mb-2">Regulamin wypłat:</h3>
+              <ul className="text-xs text-gray-600 space-y-1 list-disc list-inside">
+                <li>Minimalna kwota wypłaty to 20 PLN</li>
+                <li>Od każdej wypłaty pobierana jest prowizja 1 PLN</li>
+                <li>Wypłaty realizowane są w ciągu 1-3 dni roboczych</li>
+                <li>Dane do wypłaty muszą być prawidłowe - błędne dane mogą opóźnić wypłatę</li>
+                <li>Punkty zdobyte nieuczciwymi metodami mogą zostać anulowane</li>
+                <li>Administrator ma prawo odmówić wypłaty w przypadku podejrzenia oszustwa</li>
+                <li>Składając wniosek o wypłatę, akceptujesz niniejszy regulamin</li>
+              </ul>
+            </div>
+
             <button
               type="submit"
               disabled={submitting || !user?.payout_method || parseInt(amount) < 20 || parseInt(amount) > user?.points}
