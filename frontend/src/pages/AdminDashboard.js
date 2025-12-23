@@ -527,6 +527,7 @@ const AdminUsers = () => {
   const [pointsAmount, setPointsAmount] = useState("");
   const [pointsNote, setPointsNote] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [showActionsMenu, setShowActionsMenu] = useState(null);
 
   useEffect(() => {
     fetchUsers();
@@ -544,6 +545,19 @@ const AdminUsers = () => {
     setPointsAmount("");
     setPointsNote("");
     setShowModal(true);
+    setShowActionsMenu(null);
+  };
+
+  const handleBlockUser = async (userId) => {
+    try {
+      await axios.put(`${API}/admin/users/${userId}/block`);
+      toast.success("Status użytkownika zmieniony");
+      fetchUsers();
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail;
+      toast.error(typeof errorMsg === 'string' ? errorMsg : "Wystąpił błąd");
+    }
+    setShowActionsMenu(null);
   };
 
   const handleAddPoints = async (e) => {
@@ -583,21 +597,45 @@ const AdminUsers = () => {
                 <th className="px-4 py-3 text-left font-semibold">Nickname</th>
                 <th className="px-4 py-3 text-left font-semibold">Email</th>
                 <th className="px-4 py-3 text-left font-semibold">Punkty</th>
-                <th className="px-4 py-3 text-left font-semibold">Wypłata</th>
-                <th className="px-4 py-3 text-left font-semibold">Rola</th>
+                <th className="px-4 py-3 text-left font-semibold">IP</th>
+                <th className="px-4 py-3 text-left font-semibold">Status</th>
                 <th className="px-4 py-3 text-left font-semibold">Akcje</th>
               </tr>
             </thead>
             <tbody>
               {users.map(user => (
-                <tr key={user.user_id} className="border-b border-gray-200" data-testid={`admin-user-${user.user_id}`}>
-                  <td className="px-4 py-3 font-medium">@{user.nickname}</td>
-                  <td className="px-4 py-3 text-gray-600">{user.email}</td>
+                <tr key={user.user_id} className={`border-b border-gray-200 ${user.is_blocked ? 'bg-red-50' : ''}`} data-testid={`admin-user-${user.user_id}`}>
+                  <td className="px-4 py-3">
+                    <div className="font-medium">@{user.nickname}</div>
+                    <div className="text-xs text-gray-500">{user.email}</div>
+                  </td>
+                  <td className="px-4 py-3 text-gray-600 text-sm">
+                    {user.payout_method ? `${user.payout_method}: ${user.payout_details}` : "-"}
+                  </td>
                   <td className="px-4 py-3">
                     <span className="px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold">
                       {user.points} pkt
                     </span>
                   </td>
+                  <td className="px-4 py-3">
+                    <div className="text-xs font-mono text-gray-500">
+                      {user.last_ip || user.ip_address || "-"}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    {user.is_blocked ? (
+                      <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold">
+                        ZABLOKOWANY
+                      </span>
+                    ) : user.role === "admin" ? (
+                      <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-semibold">
+                        ADMIN
+                      </span>
+                    ) : (
+                      <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-semibold">
+                        AKTYWNY
+                      </span>
+                    )}
                   <td className="px-4 py-3 text-gray-600">
                     {user.payout_method ? `${user.payout_method}: ${user.payout_details}` : "-"}
                   </td>
