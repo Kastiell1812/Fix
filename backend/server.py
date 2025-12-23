@@ -275,9 +275,6 @@ async def login(data: UserLogin, response: Response, request: Request):
     
     # Create session
     session_token = f"sess_{uuid.uuid4().hex}"
-    
-    # Create session
-    session_token = f"sess_{uuid.uuid4().hex}"
     await db.user_sessions.insert_one({
         "user_id": user["user_id"],
         "session_token": session_token,
