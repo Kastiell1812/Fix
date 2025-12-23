@@ -636,25 +636,51 @@ const AdminUsers = () => {
                         AKTYWNY
                       </span>
                     )}
-                  <td className="px-4 py-3 text-gray-600">
-                    {user.payout_method ? `${user.payout_method}: ${user.payout_details}` : "-"}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`px-3 py-1 rounded-full text-sm font-semibold ${
-                      user.role === "admin" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-700"
-                    }`}>
-                      {user.role}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => openPointsModal(user)}
-                      className="flex items-center gap-2 px-3 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-lg font-semibold text-sm hover:translate-y-[-1px] transition-transform"
-                      data-testid={`add-points-${user.user_id}`}
-                    >
-                      <Coins className="w-4 h-4" />
-                      Punkty
-                    </button>
+                    <div className="relative">
+                      <button
+                        onClick={() => setShowActionsMenu(showActionsMenu === user.user_id ? null : user.user_id)}
+                        className="flex items-center gap-2 px-3 py-2 bg-gray-100 border-2 border-black rounded-lg font-semibold text-sm hover:bg-gray-200"
+                        data-testid={`actions-${user.user_id}`}
+                      >
+                        Akcje ▼
+                      </button>
+                      
+                      {showActionsMenu === user.user_id && (
+                        <div className="absolute right-0 mt-2 w-48 bg-white border-2 border-black rounded-xl shadow-lg z-50">
+                          <button
+                            onClick={() => openPointsModal(user)}
+                            className="w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2"
+                          >
+                            <Coins className="w-4 h-4" />
+                            Zarządzaj punktami
+                          </button>
+                          {user.role !== "admin" && (
+                            <button
+                              onClick={() => handleBlockUser(user.user_id)}
+                              className={`w-full px-4 py-2 text-left flex items-center gap-2 ${
+                                user.is_blocked 
+                                  ? "hover:bg-green-100 text-green-700" 
+                                  : "hover:bg-red-100 text-red-700"
+                              }`}
+                            >
+                              {user.is_blocked ? (
+                                <>
+                                  <Check className="w-4 h-4" />
+                                  Odblokuj
+                                </>
+                              ) : (
+                                <>
+                                  <X className="w-4 h-4" />
+                                  Zablokuj
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
