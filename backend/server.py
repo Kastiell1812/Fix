@@ -195,7 +195,7 @@ def verify_password(password: str, hashed: str) -> bool:
 # ===================== AUTH ENDPOINTS =====================
 
 @api_router.post("/auth/register")
-async def register(data: UserCreate, response: Response):
+async def register(data: UserCreate, response: Response, request: Request):
     # Check if email exists
     existing = await db.users.find_one({"email": data.email}, {"_id": 0})
     if existing:
@@ -205,6 +205,11 @@ async def register(data: UserCreate, response: Response):
     existing_nick = await db.users.find_one({"nickname": data.nickname}, {"_id": 0})
     if existing_nick:
         raise HTTPException(status_code=400, detail="Nickname already taken")
+    
+    # Get client IP
+    client_ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "unknown")
+    if "," in client_ip:
+        client_ip = client_ip.split(",")[0].strip()
     
     user_id = f"user_{uuid.uuid4().hex[:12]}"
     user = {
