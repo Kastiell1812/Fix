@@ -223,6 +223,9 @@ async def register(data: UserCreate, response: Response, request: Request):
         "payout_method": None,
         "payout_details": None,
         "role": "user",
+        "is_blocked": False,
+        "ip_address": client_ip,
+        "last_ip": client_ip,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.users.insert_one(user)
@@ -251,10 +254,27 @@ async def register(data: UserCreate, response: Response, request: Request):
     return user
 
 @api_router.post("/auth/login")
-async def login(data: UserLogin, response: Response):
+async def login(data: UserLogin, response: Response, request: Request):
     user = await db.users.find_one({"email": data.email}, {"_id": 0})
     if not user or not verify_password(data.password, user.get("password_hash", "")):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    
+    # Check if blocked
+    if user.get("is_blocked"):
+        raise HTTPException(status_code=403, detail="Twoje konto zostało zablokowane")
+    
+    # Get client IP and update
+    client_ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "unknown")
+    if "," in client_ip:
+        client_ip = client_ip.split(",")[0].strip()
+    
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"last_ip": client_ip, "last_login": datetime.now(timezone.utc).isoformat()}}
+    )
+    
+    # Create session
+    session_token = f"sess_{uuid.uuid4().hex}"
     
     # Create session
     session_token = f"sess_{uuid.uuid4().hex}"
