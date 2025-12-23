@@ -840,15 +840,6 @@ async def admin_review_task_request(request_id: str, data: TaskRequestUpdate, re
 
 # ===================== ADMIN USER POINTS MANAGEMENT =====================
 
-@api_router.put("/admin/users/{user_id}/points")
-async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request):
-    """Admin adds/removes points from user"""
-    await get_admin_user(request)
-    
-    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
 @api_router.put("/admin/users/{user_id}/block")
 async def admin_block_user(user_id: str, request: Request):
     """Admin blocks/unblocks a user"""
@@ -876,7 +867,7 @@ async def admin_block_user(user_id: str, request: Request):
     return updated_user
 
 @api_router.put("/admin/users/{user_id}/points")
-async def admin_add_points_endpoint(user_id: str, data: AdminAddPoints, request: Request):
+async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request):
     """Admin adds/removes points from user"""
     await get_admin_user(request)
     
