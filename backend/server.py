@@ -848,6 +848,41 @@ async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request)
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+@api_router.put("/admin/users/{user_id}/block")
+async def admin_block_user(user_id: str, request: Request):
+    """Admin blocks/unblocks a user"""
+    await get_admin_user(request)
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    if user.get("role") == "admin":
+        raise HTTPException(status_code=400, detail="Nie można zablokować administratora")
+    
+    # Toggle block status
+    new_status = not user.get("is_blocked", False)
+    await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"is_blocked": new_status}}
+    )
+    
+    # If blocking, delete all sessions
+    if new_status:
+        await db.user_sessions.delete_many({"user_id": user_id})
+    
+    updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return updated_user
+
+@api_router.put("/admin/users/{user_id}/points")
+async def admin_add_points_endpoint(user_id: str, data: AdminAddPoints, request: Request):
+    """Admin adds/removes points from user"""
+    await get_admin_user(request)
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
     
     # Update points
     await db.users.update_one(
