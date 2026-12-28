@@ -31,3 +31,9 @@ services:
         value: admin
       - key: ALLOW_SEED
         value: "false"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_ADMIN_CHAT_ID
+        sync: false

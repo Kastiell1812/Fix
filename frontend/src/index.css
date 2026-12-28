@@ -38,6 +38,60 @@
   box-sizing: border-box;
 }
 
+@keyframes goldShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.gold-shimmer {
+  background: linear-gradient(90deg, #b8860b, #ffd700, #fff3b0, #ffd700, #b8860b);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: goldShimmer 2.4s linear infinite;
+}
+
+@keyframes diamondShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.diamond-shimmer {
+  background: linear-gradient(90deg, #7dd3fc, #e0f2fe, #c4b5fd, #f0f9ff, #38bdf8, #7dd3fc);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: diamondShimmer 2.2s linear infinite;
+}
+
+html[data-theme="dark"] {
+  --background: 220 20% 10%;
+  --foreground: 0 0% 96%;
+  --card: 220 16% 14%;
+  --muted: 220 12% 18%;
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .card-kawaii,
+html[data-theme="dark"] nav,
+html[data-theme="dark"] footer,
+html[data-theme="dark"] table,
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: #1b1f2a !important;
+  color: #f4f4f5 !important;
+}
+
+html[data-theme="dark"] .text-gray-600,
+html[data-theme="dark"] .text-gray-500,
+html[data-theme="dark"] .text-gray-400 {
+  color: #d4d4d8 !important;
+}
+
 body {
   margin: 0;
   font-family: 'Nunito', sans-serif;

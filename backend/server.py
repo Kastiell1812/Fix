@@ -15,6 +15,18 @@ from datetime import datetime, timezone, timedelta
 import bcrypt
 import certifi
 import aiofiles
+from wave3 import link_is_blacklisted, log_audit, register_wave3, seed_starter_promo
+from wave2 import (
+    BLIK_TASK_FEE,
+    PAYOUT_FEE,
+    bump_streak,
+    create_notification,
+    enrich_user_stats,
+    flag_duplicate_ip,
+    notify_admin,
+    record_transaction,
+    register_wave2,
+)
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -108,7 +120,14 @@ def public_user(user: dict) -> dict:
     cleaned = dict(user)
     cleaned.pop("password_hash", None)
     cleaned.pop("_id", None)
+    cleaned.pop("session_token", None)
     return cleaned
+
+
+def auth_payload(user: dict, session_token: str) -> dict:
+    payload = public_user(user)
+    payload["session_token"] = session_token
+    return payload
 
 
 # ===================== MODELS =====================
@@ -121,9 +140,10 @@ class UserBase(BaseModel):
     nickname: str
     picture: Optional[str] = None
     points: int = 0
-    payout_method: Optional[str] = None  # blik, paypal, revolut
+    payout_method: Optional[str] = None  # blik only
     payout_details: Optional[str] = None
-    role: str = "user"  # user or admin
+    role: str = "user"  # user, tester, influencer, admin, owner
+    referral_code: Optional[str] = None
     created_at: datetime
 
 
@@ -132,6 +152,8 @@ class UserCreate(BaseModel):
     password: str
     name: str
     nickname: str
+    referral_code: Optional[str] = None
+    accepted_terms: bool = False
 
     @field_validator("password")
     @classmethod
@@ -160,14 +182,25 @@ class UserUpdate(BaseModel):
     payout_method: Optional[str] = None
     payout_details: Optional[str] = None
 
+    @field_validator("payout_method")
+    @classmethod
+    def blik_only_payout(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        if value.lower() != "blik":
+            raise ValueError("Only BLIK payouts are supported")
+        return "blik"
+
 
 class TaskBase(BaseModel):
     model_config = ConfigDict(extra="ignore")
     task_id: str
     title: str
     description: str
-    platform: str  # youtube, tiktok, instagram, telegram, google_maps
+    platform: str
+    action_type: Optional[str] = None
     reward_points: int
+    quantity: int = 1
     task_link: str
     is_active: bool = True
     created_at: datetime
@@ -177,7 +210,9 @@ class TaskCreate(BaseModel):
     title: str
     description: str
     platform: str
+    action_type: Optional[str] = None
     reward_points: int
+    quantity: int = 1
     task_link: str
 
 
@@ -185,9 +220,22 @@ class TaskUpdate(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
     platform: Optional[str] = None
+    action_type: Optional[str] = None
     reward_points: Optional[int] = None
+    quantity: Optional[int] = None
     task_link: Optional[str] = None
     is_active: Optional[bool] = None
+
+
+class UserTaskCreate(BaseModel):
+    platform: str
+    action_type: str
+    task_link: str
+    description: str
+    quantity: int
+    price_per_completion: int
+    payment_method: str  # points or blik
+    title: Optional[str] = None
 
 
 class SubmissionBase(BaseModel):
@@ -238,7 +286,7 @@ class TaskRequestCreate(BaseModel):
     platform: str
     reward_points: int
     task_link: str
-    payment_amount: int  # How much user wants to pay (min 10 PLN)
+    payment_amount: int
 
 
 class TaskRequestUpdate(BaseModel):
@@ -251,15 +299,37 @@ class AdminAddPoints(BaseModel):
     note: Optional[str] = None
 
 
+class RoleUpdate(BaseModel):
+    role: str
+
+
+class SiteSettingsUpdate(BaseModel):
+    blik_phone: Optional[str] = None
+    blik_instructions: Optional[str] = None
+    announcement_enabled: Optional[bool] = None
+    announcement_text: Optional[str] = None
+    maintenance_mode: Optional[bool] = None
+    maintenance_message: Optional[str] = None
+
+
 # ===================== AUTH HELPERS =====================
 
+def extract_bearer_token(request: Request) -> Optional[str]:
+    auth_header = request.headers.get("Authorization") or ""
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        return token or None
+    return None
+
+
+def extract_session_token(request: Request) -> Optional[str]:
+    """Prefer Authorization Bearer so cross-site mobile browsers can authenticate."""
+    return extract_bearer_token(request) or request.cookies.get("session_token")
+
+
 async def get_current_user(request: Request) -> dict:
-    """Get current user from session token (cookie or header)"""
-    session_token = request.cookies.get("session_token")
-    if not session_token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            session_token = auth_header.split(" ")[1]
+    """Get current user from session token (Bearer header or cookie)."""
+    session_token = extract_session_token(request)
 
     if not session_token:
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -287,11 +357,42 @@ async def get_current_user(request: Request) -> dict:
 
 
 async def get_admin_user(request: Request) -> dict:
-    """Get current user and verify admin role"""
+    """Admin or owner — full management access."""
     user = await get_current_user(request)
-    if user.get("role") != "admin":
+    if user_role(user) not in MANAGER_ROLES:
         raise HTTPException(status_code=403, detail="Admin access required")
     return user
+
+
+async def get_staff_user(request: Request) -> dict:
+    """Tester, influencer, admin, or owner."""
+    user = await get_current_user(request)
+    if user_role(user) not in STAFF_ROLES:
+        raise HTTPException(status_code=403, detail="Staff access required")
+    return user
+
+
+async def get_reviewer_user(request: Request) -> dict:
+    """Only admin and owner can approve or reject submissions."""
+    user = await get_current_user(request)
+    if user_role(user) not in REVIEW_ROLES:
+        raise HTTPException(status_code=403, detail="Only admin or owner can review submissions")
+    return user
+
+
+def assert_can_manage_target(actor: dict, target: dict) -> None:
+    if actor["user_id"] == target["user_id"]:
+        raise HTTPException(status_code=403, detail="You cannot manage your own account")
+    actor_role = user_role(actor)
+    target_role = user_role(target)
+    if actor_role == "owner":
+        return
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    if target_role == "owner":
+        raise HTTPException(status_code=403, detail="Admins cannot manage the owner")
+    if target_role not in ADMIN_MANAGED_ROLES:
+        raise HTTPException(status_code=403, detail="Admins cannot manage this account")
 
 
 def hash_password(password: str) -> str:
@@ -318,11 +419,75 @@ async def create_session(user_id: str) -> str:
     return session_token
 
 
+VALID_ROLES = ("user", "tester", "influencer", "admin", "owner")
+MANAGER_ROLES = {"admin", "owner"}
+STAFF_ROLES = {"tester", "influencer", "admin", "owner"}
+REVIEW_ROLES = {"admin", "owner"}
+ADMIN_MANAGED_ROLES = {"user", "tester", "influencer"}
+ADMIN_ASSIGNABLE_ROLES = {"user", "tester", "influencer", "admin"}
+PLATFORM_ACTIONS = {
+    "youtube": {"like", "comment", "subscribe"},
+    "telegram": {"subscribe", "like", "comment"},
+    "instagram": {"subscribe", "like", "comment"},
+    "tiktok": {"subscribe", "like", "comment"},
+    "facebook": {"subscribe", "like", "comment"},
+    "znanylekarz": {"review"},
+    "google_maps": {"review"},
+}
+MIN_PAYOUT_POINTS = 20
+REFERRAL_BONUS_POINTS = 2
+GOOGLE_MAPS_HOLD_HOURS = 48
+
+
 def client_ip_from_request(request: Request) -> str:
-    client_ip = request.headers.get("X-Forwarded-For", request.client.host if request.client else "unknown")
-    if "," in client_ip:
-        client_ip = client_ip.split(",")[0].strip()
-    return client_ip
+    forwarded = (request.headers.get("X-Forwarded-For") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip() or "unknown"
+    real_ip = (request.headers.get("X-Real-IP") or "").strip()
+    if real_ip:
+        return real_ip
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def generate_referral_code() -> str:
+    return f"TP{uuid.uuid4().hex[:8].upper()}"
+
+
+def generate_payment_comment() -> str:
+    return f"TP-{uuid.uuid4().hex[:6].upper()}"
+
+
+def normalize_platform_action(platform: str, action_type: Optional[str]) -> tuple[str, str]:
+    platform_key = (platform or "").strip().lower()
+    if platform_key not in PLATFORM_ACTIONS:
+        raise HTTPException(status_code=400, detail="Unsupported service")
+    allowed = PLATFORM_ACTIONS[platform_key]
+    action_key = (action_type or "").strip().lower()
+    if not action_key:
+        action_key = "review" if allowed == {"review"} else "like"
+    if action_key not in allowed:
+        raise HTTPException(status_code=400, detail="Unsupported action for this service")
+    return platform_key, action_key
+
+
+def user_role(user: dict) -> str:
+    role = user.get("role") or "user"
+    return role if role in VALID_ROLES else "user"
+
+
+async def ensure_user_referral_code(user: dict) -> dict:
+    if user.get("referral_code"):
+        return user
+    for _ in range(8):
+        code = generate_referral_code()
+        existing = await db.users.find_one({"referral_code": code}, {"_id": 0})
+        if not existing:
+            await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"referral_code": code}})
+            user["referral_code"] = code
+            return user
+    raise HTTPException(status_code=500, detail="Could not allocate referral code")
 
 
 # ===================== HEALTH =====================
@@ -348,6 +513,9 @@ async def health_ready():
 
 @api_router.post("/auth/register")
 async def register(data: UserCreate, response: Response, request: Request):
+    if not data.accepted_terms:
+        raise HTTPException(status_code=400, detail="You must accept the Terms of Service")
+
     existing = await db.users.find_one({"email": data.email.lower()}, {"_id": 0})
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
@@ -355,6 +523,16 @@ async def register(data: UserCreate, response: Response, request: Request):
     existing_nick = await db.users.find_one({"nickname": data.nickname}, {"_id": 0})
     if existing_nick:
         raise HTTPException(status_code=400, detail="Nickname already taken")
+
+    referred_by = None
+    referral_status = None
+    incoming_code = (data.referral_code or "").strip().upper()
+    if incoming_code:
+        referrer = await db.users.find_one({"referral_code": incoming_code}, {"_id": 0})
+        if not referrer:
+            raise HTTPException(status_code=400, detail="Invalid referral code")
+        referred_by = referrer["user_id"]
+        referral_status = "pending"
 
     client_ip = client_ip_from_request(request)
     user_id = f"user_{uuid.uuid4().hex[:12]}"
@@ -371,14 +549,21 @@ async def register(data: UserCreate, response: Response, request: Request):
         "role": "user",
         "is_blocked": False,
         "ip_address": client_ip,
+        "registration_ip": client_ip,
         "last_ip": client_ip,
+        "referral_code": generate_referral_code(),
+        "referred_by": referred_by,
+        "referral_status": referral_status,
+        "accepted_terms": True,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
+    await flag_duplicate_ip(db, user, client_ip, "registration")
 
     session_token = await create_session(user_id)
     set_session_cookie(response, session_token)
-    return public_user(user)
+    user = await enrich_user_stats(db, user)
+    return auth_payload(user, session_token)
 
 
 @api_router.post("/auth/login")
@@ -391,31 +576,38 @@ async def login(data: UserLogin, response: Response, request: Request):
         raise HTTPException(status_code=403, detail="Twoje konto zostało zablokowane")
 
     client_ip = client_ip_from_request(request)
-    await db.users.update_one(
-        {"user_id": user["user_id"]},
-        {"$set": {"last_ip": client_ip, "last_login": datetime.now(timezone.utc).isoformat()}},
-    )
+    updates = {"last_ip": client_ip, "last_login": datetime.now(timezone.utc).isoformat()}
+    if not user.get("registration_ip"):
+        updates["registration_ip"] = user.get("ip_address") or client_ip
+    await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
+    user = await ensure_user_referral_code({**user, **updates})
+    await flag_duplicate_ip(db, user, client_ip, "login")
 
     session_token = await create_session(user["user_id"])
     set_session_cookie(response, session_token)
-    return public_user(user)
+    user = await enrich_user_stats(db, user)
+    return auth_payload(user, session_token)
 
 
 @api_router.get("/auth/me")
 async def get_me(request: Request):
     user = await get_current_user(request)
+    user = await ensure_user_referral_code(user)
+    user = await enrich_user_stats(db, user)
+    from wave3 import compute_achievements
+    user["achievements"] = await compute_achievements(db, user)
     return public_user(user)
 
 
 @api_router.post("/auth/logout")
 async def logout(request: Request, response: Response):
-    session_token = request.cookies.get("session_token")
-    if not session_token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            session_token = auth_header.split(" ")[1]
-    if session_token:
-        await db.user_sessions.delete_one({"session_token": session_token})
+    tokens = {
+        token
+        for token in (extract_bearer_token(request), request.cookies.get("session_token"))
+        if token
+    }
+    if tokens:
+        await db.user_sessions.delete_many({"session_token": {"$in": list(tokens)}})
     clear_session_cookie(response)
     return {"message": "Logged out"}
 
@@ -433,6 +625,9 @@ async def update_profile(data: UserUpdate, request: Request):
         if existing:
             raise HTTPException(status_code=400, detail="Nickname already taken")
 
+    if update_data.get("payout_details") or update_data.get("payout_method"):
+        update_data["payout_method"] = "blik"
+
     if update_data:
         await db.users.update_one({"user_id": user["user_id"]}, {"$set": update_data})
 
@@ -443,10 +638,27 @@ async def update_profile(data: UserUpdate, request: Request):
 # ===================== TASK ENDPOINTS =====================
 
 @api_router.get("/tasks")
-async def get_tasks(request: Request):
-    await get_current_user(request)
-    tasks = await db.tasks.find({"is_active": True}, {"_id": 0}).to_list(1000)
-    return tasks
+async def get_tasks(request: Request, include_hidden: bool = False):
+    user = await get_current_user(request)
+    tasks = await db.tasks.find(
+        {
+            "is_active": True,
+            "status": {"$nin": ["pending_payment", "cancelled"]},
+        },
+        {"_id": 0},
+    ).to_list(1000)
+    hidden = set(user.get("hidden_task_ids") or [])
+    visible = []
+    for task in tasks:
+        quantity = int(task.get("quantity") or 0)
+        approved = int(task.get("approved_count") or 0)
+        if quantity and approved >= quantity:
+            continue
+        if not include_hidden and task["task_id"] in hidden:
+            continue
+        task["hidden"] = task["task_id"] in hidden
+        visible.append(task)
+    return visible
 
 
 @api_router.get("/tasks/{task_id}")
@@ -493,13 +705,12 @@ async def create_submission(
     task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
-    if not task.get("is_active", True):
+    if task.get("status") in {"pending_payment", "cancelled"} or not task.get("is_active", True):
         raise HTTPException(status_code=400, detail="This task is paused")
 
     existing = await db.submissions.find_one({
         "user_id": user["user_id"],
         "task_id": task_id,
-        "status": {"$in": ["pending", "approved"]},
     }, {"_id": 0})
     if existing:
         raise HTTPException(status_code=400, detail="Already submitted for this task")
@@ -539,18 +750,26 @@ async def create_submission(
         logger.warning("Could not write local upload copy for %s", filename)
 
     submission_id = f"sub_{uuid.uuid4().hex[:12]}"
+    submitted_at = datetime.now(timezone.utc)
     submission = {
         "submission_id": submission_id,
         "user_id": user["user_id"],
         "user_nickname": user.get("nickname", "Unknown"),
         "task_id": task_id,
         "task_title": task["title"],
+        "platform": task.get("platform"),
+        "action_type": task.get("action_type"),
         "screenshot_url": f"/api/uploads/{filename}",
         "status": "pending",
         "admin_note": None,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": submitted_at.isoformat(),
         "reviewed_at": None,
+        "eligible_for_review_at": None,
     }
+    if task.get("platform") == "google_maps":
+        submission["eligible_for_review_at"] = (
+            submitted_at + timedelta(hours=GOOGLE_MAPS_HOLD_HOURS)
+        ).isoformat()
     await db.submissions.insert_one(submission)
     submission.pop("_id", None)
     return submission
@@ -575,11 +794,11 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
     if user["points"] < data.amount:
         raise HTTPException(status_code=400, detail="Insufficient points")
 
-    if data.amount < 20:
+    if data.amount < MIN_PAYOUT_POINTS:
         raise HTTPException(status_code=400, detail="Minimum withdrawal is 20 points")
 
-    if not user.get("payout_method") or not user.get("payout_details"):
-        raise HTTPException(status_code=400, detail="Please set payout method in profile first")
+    if (user.get("payout_method") or "").lower() != "blik" or not user.get("payout_details"):
+        raise HTTPException(status_code=400, detail="Please set a BLIK phone number in profile first")
 
     pending = await db.withdrawals.find_one({
         "user_id": user["user_id"],
@@ -589,11 +808,16 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
         raise HTTPException(status_code=400, detail="You already have a pending withdrawal")
 
     withdrawal_id = f"wd_{uuid.uuid4().hex[:12]}"
+    fee = PAYOUT_FEE
+    net_amount = round(float(data.amount) - fee, 2)
     withdrawal = {
         "withdrawal_id": withdrawal_id,
         "user_id": user["user_id"],
+        "user_email": user.get("email"),
         "user_nickname": user.get("nickname", "Unknown"),
         "amount": data.amount,
+        "fee": fee,
+        "net_amount": net_amount,
         "payout_method": user["payout_method"],
         "payout_details": user["payout_details"],
         "status": "pending",
@@ -606,6 +830,10 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
     await db.users.update_one(
         {"user_id": user["user_id"]},
         {"$inc": {"points": -data.amount}},
+    )
+    await record_transaction(db, user["user_id"], "payout_request", -float(data.amount), f"Payout request {data.amount} zł")
+    notify_admin(
+        f"New BLIK payout: {user.get('email')} gross={data.amount} net={net_amount} phone={user.get('payout_details')}"
     )
 
     withdrawal.pop("_id", None)
@@ -635,15 +863,28 @@ async def admin_get_tasks(request: Request):
 async def admin_create_task(data: TaskCreate, request: Request):
     await get_admin_user(request)
 
+    blocked = await link_is_blacklisted(db, data.task_link)
+    if blocked:
+        raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
+    platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    if data.reward_points < 1:
+        raise HTTPException(status_code=400, detail="Price per completion must be at least 1")
+    if data.quantity < 1:
+        raise HTTPException(status_code=400, detail="Quantity must be at least 1")
+
     task_id = f"task_{uuid.uuid4().hex[:12]}"
     task = {
         "task_id": task_id,
         "title": data.title,
         "description": data.description,
-        "platform": data.platform,
+        "platform": platform,
+        "action_type": action_type,
         "reward_points": data.reward_points,
+        "quantity": data.quantity,
+        "approved_count": 0,
         "task_link": data.task_link,
         "is_active": True,
+        "status": "active",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.tasks.insert_one(task)
@@ -672,19 +913,92 @@ async def admin_delete_task(task_id: str, request: Request):
     return {"message": "Task deleted"}
 
 
+async def maybe_award_referral(invited_user_id: str) -> None:
+    invited = await db.users.find_one({"user_id": invited_user_id}, {"_id": 0})
+    if not invited or not invited.get("referred_by"):
+        return
+    if invited.get("referral_status") in {"awarded", "blocked_duplicate_ip"}:
+        return
+
+    approved_count = await db.submissions.count_documents({
+        "user_id": invited_user_id,
+        "status": "approved",
+    })
+    if approved_count < 1:
+        return
+
+    referrer = await db.users.find_one({"user_id": invited["referred_by"]}, {"_id": 0})
+    if not referrer:
+        await db.users.update_one(
+            {"user_id": invited_user_id},
+            {"$set": {"referral_status": "blocked_duplicate_ip"}},
+        )
+        return
+
+    invited_ips = {
+        ip for ip in (invited.get("registration_ip"), invited.get("last_ip"), invited.get("ip_address")) if ip
+    }
+    referrer_ips = {
+        ip for ip in (referrer.get("registration_ip"), referrer.get("last_ip"), referrer.get("ip_address")) if ip
+    }
+    if invited_ips & referrer_ips:
+        await db.users.update_one(
+            {"user_id": invited_user_id},
+            {"$set": {"referral_status": "blocked_duplicate_ip"}},
+        )
+        return
+
+    await db.users.update_one(
+        {"user_id": referrer["user_id"]},
+        {"$inc": {"points": REFERRAL_BONUS_POINTS}},
+    )
+    await record_transaction(
+        db,
+        referrer["user_id"],
+        "referral_bonus",
+        float(REFERRAL_BONUS_POINTS),
+        f"Referral bonus for {invited.get('nickname')}",
+    )
+    await create_notification(
+        db,
+        referrer["user_id"],
+        "referral_bonus",
+        "Referral bonus",
+        "+2.00 zł",
+    )
+    await db.users.update_one(
+        {"user_id": invited_user_id},
+        {"$set": {"referral_status": "awarded"}},
+    )
+    await db.points_history.insert_one({
+        "history_id": f"ph_{uuid.uuid4().hex[:12]}",
+        "user_id": referrer["user_id"],
+        "user_nickname": referrer.get("nickname"),
+        "points_change": REFERRAL_BONUS_POINTS,
+        "note": f"Referral bonus for {invited.get('nickname')}",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    })
+
+
 @api_router.get("/admin/submissions")
 async def admin_get_submissions(request: Request, status: Optional[str] = None):
-    await get_admin_user(request)
+    actor = await get_staff_user(request)
     query = {}
     if status:
         query["status"] = status
+    if user_role(actor) == "influencer":
+        own_tasks = await db.tasks.find(
+            {"created_by_user": actor["user_id"]},
+            {"_id": 0, "task_id": 1},
+        ).to_list(1000)
+        query["task_id"] = {"$in": [task["task_id"] for task in own_tasks]}
     submissions = await db.submissions.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
     return submissions
 
 
 @api_router.put("/admin/submissions/{submission_id}")
 async def admin_review_submission(submission_id: str, data: SubmissionReview, request: Request):
-    await get_admin_user(request)
+    await get_reviewer_user(request)
 
     submission = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
     if not submission:
@@ -696,6 +1010,20 @@ async def admin_review_submission(submission_id: str, data: SubmissionReview, re
     if data.status not in {"approved", "rejected"}:
         raise HTTPException(status_code=400, detail="Status must be approved or rejected")
 
+    if data.status == "rejected" and not (data.admin_note or "").strip():
+        raise HTTPException(status_code=400, detail="Rejection reason is required")
+
+    eligible_at = submission.get("eligible_for_review_at")
+    if data.status == "approved" and eligible_at:
+        eligible_dt = datetime.fromisoformat(eligible_at)
+        if eligible_dt.tzinfo is None:
+            eligible_dt = eligible_dt.replace(tzinfo=timezone.utc)
+        if eligible_dt > datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=400,
+                detail="Google Maps reviews can be verified after the 48-hour hold",
+            )
+
     update_data = {
         "status": data.status,
         "admin_note": data.admin_note,
@@ -706,20 +1034,71 @@ async def admin_review_submission(submission_id: str, data: SubmissionReview, re
     if data.status == "approved":
         task = await db.tasks.find_one({"task_id": submission["task_id"]}, {"_id": 0})
         if task:
+            reward = float(task["reward_points"])
             await db.users.update_one(
                 {"user_id": submission["user_id"]},
-                {"$inc": {"points": task["reward_points"]}},
+                {"$inc": {"points": reward}},
             )
+            await record_transaction(
+                db,
+                submission["user_id"],
+                "task_reward",
+                reward,
+                f"Approved task: {task.get('title')}",
+            )
+            await create_notification(
+                db,
+                submission["user_id"],
+                "submission_approved",
+                "Submission approved",
+                f"+{reward:.2f} zł",
+            )
+            await bump_streak(db, submission["user_id"])
+            approved_count = int(task.get("approved_count") or 0) + 1
+            task_update = {"approved_count": approved_count}
+            quantity = int(task.get("quantity") or 0)
+            if quantity and approved_count >= quantity:
+                task_update["is_active"] = False
+            await db.tasks.update_one({"task_id": task["task_id"]}, {"$set": task_update})
+        await maybe_award_referral(submission["user_id"])
+    else:
+        await create_notification(
+            db,
+            submission["user_id"],
+            "submission_rejected",
+            "Submission rejected",
+            data.admin_note or "",
+        )
 
+    actor = await get_current_user(request)
+    await log_audit(db, actor, f"submission_{data.status}", {"submission_id": submission_id})
     updated = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
     return updated
 
 
 @api_router.get("/admin/users")
-async def admin_get_users(request: Request):
+async def admin_get_users(request: Request, duplicates_only: bool = False):
     await get_admin_user(request)
     users = await db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1).to_list(1000)
-    return users
+    ip_counts: dict[str, int] = {}
+    for user in users:
+        ips = {
+            ip for ip in (user.get("registration_ip"), user.get("last_ip"), user.get("ip_address")) if ip
+        }
+        for ip in ips:
+            ip_counts[ip] = ip_counts.get(ip, 0) + 1
+    enriched = []
+    for user in users:
+        ips = {
+            ip for ip in (user.get("registration_ip"), user.get("last_ip"), user.get("ip_address")) if ip
+        }
+        duplicate = any(ip_counts.get(ip, 0) > 1 for ip in ips)
+        user["duplicate_ip"] = duplicate
+        user["registration_ip"] = user.get("registration_ip") or user.get("ip_address")
+        if duplicates_only and not duplicate:
+            continue
+        enriched.append(user)
+    return enriched
 
 
 @api_router.get("/admin/withdrawals")
@@ -758,7 +1137,24 @@ async def admin_update_withdrawal(withdrawal_id: str, data: WithdrawalUpdate, re
             {"user_id": withdrawal["user_id"]},
             {"$inc": {"points": withdrawal["amount"]}},
         )
+        await record_transaction(
+            db,
+            withdrawal["user_id"],
+            "payout_refund",
+            float(withdrawal["amount"]),
+            "Payout rejected, balance restored",
+        )
+    elif data.status == "completed":
+        await create_notification(
+            db,
+            withdrawal["user_id"],
+            "payout_completed",
+            "Payout completed",
+            f"{withdrawal.get('net_amount', withdrawal['amount'])} zł sent via BLIK",
+        )
 
+    actor = await get_current_user(request)
+    await log_audit(db, actor, f"payout_{data.status}", {"withdrawal_id": withdrawal_id})
     updated = await db.withdrawals.find_one({"withdrawal_id": withdrawal_id}, {"_id": 0})
     return updated
 
@@ -786,7 +1182,7 @@ async def admin_get_stats(request: Request):
 
 @api_router.post("/task-requests")
 async def create_task_request(data: TaskRequestCreate, request: Request):
-    """User submits a task request - needs to pay via Revolut"""
+    """Legacy task request endpoint kept for compatibility. New tasks use POST /my-tasks."""
     user = await get_current_user(request)
 
     if data.payment_amount < 10:
@@ -830,6 +1226,157 @@ async def get_my_task_requests(request: Request):
         {"_id": 0},
     ).sort("created_at", -1).to_list(1000)
     return requests
+
+
+async def get_site_settings() -> dict:
+    stored = await db.settings.find_one({"key": "site"}, {"_id": 0})
+    return {
+        "blik_phone": (stored or {}).get("blik_phone") or "",
+        "blik_instructions": (stored or {}).get("blik_instructions") or "",
+        "announcement_enabled": bool((stored or {}).get("announcement_enabled")),
+        "announcement_text": (stored or {}).get("announcement_text") or "",
+        "maintenance_mode": bool((stored or {}).get("maintenance_mode")),
+        "maintenance_message": (stored or {}).get("maintenance_message") or "",
+    }
+
+
+@api_router.get("/settings")
+async def public_settings(request: Request):
+    await get_current_user(request)
+    return await get_site_settings()
+
+
+@api_router.put("/admin/settings")
+async def update_settings(data: SiteSettingsUpdate, request: Request):
+    actor = await get_admin_user(request)
+    update = {k: v for k, v in data.model_dump().items() if v is not None}
+    if ("maintenance_mode" in update or "maintenance_message" in update) and user_role(actor) != "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can change maintenance mode")
+    await db.settings.update_one(
+        {"key": "site"},
+        {"$set": {"key": "site", **update}},
+        upsert=True,
+    )
+    await log_audit(db, actor, "settings_update", update)
+    return await get_site_settings()
+
+
+@api_router.post("/my-tasks")
+async def create_user_task(data: UserTaskCreate, request: Request):
+    user = await get_current_user(request)
+    blocked = await link_is_blacklisted(db, data.task_link)
+    if blocked:
+        raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
+    platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    if data.quantity < 1:
+        raise HTTPException(status_code=400, detail="Quantity must be at least 1")
+    if data.price_per_completion < 1:
+        raise HTTPException(status_code=400, detail="Price per completion must be at least 1")
+    if not (data.task_link or "").strip() or not (data.description or "").strip():
+        raise HTTPException(status_code=400, detail="Link and description are required")
+
+    payment_method = (data.payment_method or "").strip().lower()
+    if payment_method not in {"points", "blik"}:
+        raise HTTPException(status_code=400, detail="Payment method must be points or BLIK")
+
+    budget = data.quantity * data.price_per_completion
+    fee = 0.0 if payment_method == "points" else BLIK_TASK_FEE
+    total_payable = round(float(budget) + fee, 2)
+    title = (data.title or "").strip() or f"{platform} {action_type}"
+    task_id = f"task_{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc).isoformat()
+    task = {
+        "task_id": task_id,
+        "title": title,
+        "description": data.description.strip(),
+        "platform": platform,
+        "action_type": action_type,
+        "reward_points": data.price_per_completion,
+        "quantity": data.quantity,
+        "approved_count": 0,
+        "task_link": data.task_link.strip(),
+        "budget": budget,
+        "fee": fee,
+        "total_cost": budget,
+        "total_payable": total_payable,
+        "payment_method": payment_method,
+        "created_by_user": user["user_id"],
+        "created_by_email": user.get("email"),
+        "created_by_nickname": user.get("nickname"),
+        "created_at": now,
+        "is_active": False,
+        "status": "pending_payment",
+        "report_count": 0,
+    }
+
+    if payment_method == "points":
+        if user.get("points", 0) < budget:
+            raise HTTPException(status_code=400, detail="Insufficient points")
+        await db.users.update_one({"user_id": user["user_id"]}, {"$inc": {"points": -budget}})
+        await record_transaction(db, user["user_id"], "task_payment_points", -float(budget), f"Task payment: {title}")
+        task["is_active"] = True
+        task["status"] = "active"
+        task["paid_at"] = now
+    else:
+        task["payment_comment"] = generate_payment_comment()
+        notify_admin(
+            f"New BLIK task payment: {task['payment_comment']} total={total_payable} creator={user.get('email')}"
+        )
+
+    await db.tasks.insert_one(task)
+    task.pop("_id", None)
+    settings = await get_site_settings()
+    task["blik_phone"] = settings.get("blik_phone") or ""
+    task["blik_instructions"] = settings.get("blik_instructions") or ""
+    return task
+
+
+@api_router.get("/admin/blik-payments")
+async def admin_blik_payments(request: Request, status: Optional[str] = "pending_payment"):
+    await get_admin_user(request)
+    query = {"payment_method": "blik"}
+    if status:
+        query["status"] = status
+    tasks = await db.tasks.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return tasks
+
+
+@api_router.put("/admin/blik-payments/{task_id}/confirm")
+async def admin_confirm_blik_payment(task_id: str, request: Request):
+    actor = await get_admin_user(request)
+    await log_audit(db, actor, "blik_confirm", {"task_id": task_id})
+    task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.get("status") != "pending_payment":
+        raise HTTPException(status_code=400, detail="Task is not awaiting BLIK payment")
+    await db.tasks.update_one(
+        {"task_id": task_id},
+        {"$set": {
+            "status": "active",
+            "is_active": True,
+            "paid_at": datetime.now(timezone.utc).isoformat(),
+        }},
+    )
+    updated = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    return updated
+
+
+@api_router.put("/admin/blik-payments/{task_id}/reject")
+async def admin_reject_blik_payment(task_id: str, request: Request):
+    actor = await get_admin_user(request)
+    await log_audit(db, actor, "blik_reject", {"task_id": task_id})
+    task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task.get("status") != "pending_payment":
+        raise HTTPException(status_code=400, detail="Task is not awaiting BLIK payment")
+    await db.tasks.update_one(
+        {"task_id": task_id},
+        {"$set": {"status": "cancelled", "is_active": False}},
+    )
+    updated = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    return updated
 
 
 @api_router.get("/my-tasks")
@@ -950,15 +1497,14 @@ async def admin_review_task_request(request_id: str, data: TaskRequestUpdate, re
 
 @api_router.put("/admin/users/{user_id}/block")
 async def admin_block_user(user_id: str, request: Request):
-    """Admin blocks/unblocks a user"""
-    await get_admin_user(request)
+    """Admin or owner blocks/unblocks a user"""
+    actor = await get_admin_user(request)
 
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
 
-    if user.get("role") == "admin":
-        raise HTTPException(status_code=400, detail="Nie można zablokować administratora")
+    assert_can_manage_target(actor, user)
 
     new_status = not user.get("is_blocked", False)
     await db.users.update_one(
@@ -969,8 +1515,47 @@ async def admin_block_user(user_id: str, request: Request):
     if new_status:
         await db.user_sessions.delete_many({"user_id": user_id})
 
+    await log_audit(db, actor, "user_block", {"user_id": user_id, "blocked": new_status})
     updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return updated_user
+
+
+@api_router.put("/admin/users/{user_id}/role")
+async def admin_update_user_role(user_id: str, data: RoleUpdate, request: Request):
+    actor = await get_admin_user(request)
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    assert_can_manage_target(actor, target)
+    new_role = (data.role or "").strip().lower()
+    if new_role not in VALID_ROLES:
+        raise HTTPException(status_code=400, detail="Invalid role")
+
+    actor_role = user_role(actor)
+    if actor_role != "owner" and new_role == "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can promote a user to owner")
+    if actor_role != "owner" and new_role not in ADMIN_ASSIGNABLE_ROLES:
+        raise HTTPException(status_code=403, detail="Admins cannot assign this role")
+
+    await db.users.update_one({"user_id": user_id}, {"$set": {"role": new_role}})
+    await log_audit(db, actor, "user_role", {"user_id": user_id, "role": new_role})
+    updated = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return updated
+
+
+@api_router.delete("/admin/users/{user_id}")
+async def admin_delete_user(user_id: str, request: Request):
+    actor = await get_admin_user(request)
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    assert_can_manage_target(actor, target)
+    await db.users.delete_one({"user_id": user_id})
+    await db.user_sessions.delete_many({"user_id": user_id})
+    await log_audit(db, actor, "user_delete", {"user_id": user_id})
+    return {"message": "User deleted"}
 
 
 @api_router.put("/admin/users/{user_id}/points")
@@ -986,6 +1571,7 @@ async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request)
         {"user_id": user_id},
         {"$inc": {"points": data.points}},
     )
+    await record_transaction(db, user_id, "admin_adjustment", float(data.points), data.note or "Admin adjustment")
 
     await db.points_history.insert_one({
         "history_id": f"ph_{uuid.uuid4().hex[:12]}",
@@ -1028,35 +1614,45 @@ SAMPLE_TASKS = [
         "title": "Polub film na YouTube",
         "description": "Obejrzyj krótki film i zostaw polubienie. Upewnij się, że jesteś zalogowany na swoim koncie YouTube.",
         "platform": "youtube",
+        "action_type": "like",
         "reward_points": 5,
+        "quantity": 50,
         "task_link": "https://youtube.com/watch?v=example",
     },
     {
         "title": "Obserwuj konto na TikTok",
         "description": "Zaobserwuj nasze konto na TikTok i zrób screenshot potwierdzający obserwację.",
         "platform": "tiktok",
+        "action_type": "subscribe",
         "reward_points": 10,
+        "quantity": 50,
         "task_link": "https://tiktok.com/@example",
     },
     {
         "title": "Obserwuj profil na Instagram",
         "description": "Zaobserwuj profil na Instagramie i prześlij screenshot jako dowód.",
         "platform": "instagram",
+        "action_type": "subscribe",
         "reward_points": 8,
+        "quantity": 50,
         "task_link": "https://instagram.com/example",
     },
     {
         "title": "Dołącz do kanału Telegram",
         "description": "Dołącz do naszego kanału na Telegramie i prześlij screenshot.",
         "platform": "telegram",
+        "action_type": "subscribe",
         "reward_points": 7,
+        "quantity": 50,
         "task_link": "https://t.me/example",
     },
     {
         "title": "Zostaw opinię w Google Maps",
         "description": "Zostaw pozytywną opinię (min. 4 gwiazdki) na Google Maps dla naszej lokalizacji.",
         "platform": "google_maps",
+        "action_type": "review",
         "reward_points": 15,
+        "quantity": 50,
         "task_link": "https://maps.google.com/example",
     },
 ]
@@ -1073,6 +1669,19 @@ async def ensure_indexes() -> None:
     await db.withdrawals.create_index("withdrawal_id", unique=True)
     await db.task_requests.create_index("request_id", unique=True)
     await db.uploads.create_index("filename", unique=True)
+    await db.users.create_index("referral_code", unique=True, sparse=True)
+    await db.tasks.create_index("payment_comment", unique=True, sparse=True)
+    await db.settings.create_index("key", unique=True)
+    await db.transactions.create_index("transaction_id", unique=True)
+    await db.transactions.create_index("user_id")
+    await db.notifications.create_index("notification_id", unique=True)
+    await db.notifications.create_index("user_id")
+    await db.promo_codes.create_index("code", unique=True)
+    await db.promo_redemptions.create_index([("code", 1), ("user_id", 1)], unique=True)
+    await db.blacklist.create_index("entry_id", unique=True)
+    await db.audit_logs.create_index("audit_id", unique=True)
+    await db.support_tickets.create_index("ticket_id", unique=True)
+    await db.link_reports.create_index("report_id", unique=True)
 
 
 async def ensure_admin_from_env() -> None:
@@ -1083,8 +1692,13 @@ async def ensure_admin_from_env() -> None:
 
     existing = await db.users.find_one({"email": admin_email}, {"_id": 0})
     if existing:
-        if existing.get("role") != "admin":
-            await db.users.update_one({"email": admin_email}, {"$set": {"role": "admin"}})
+        updates = {}
+        if existing.get("role") != "owner":
+            updates["role"] = "owner"
+        if not existing.get("referral_code"):
+            updates["referral_code"] = generate_referral_code()
+        if updates:
+            await db.users.update_one({"email": admin_email}, {"$set": updates})
         return
 
     nickname = os.environ.get("ADMIN_NICKNAME", "admin").strip() or "admin"
@@ -1102,11 +1716,12 @@ async def ensure_admin_from_env() -> None:
         "points": 0,
         "payout_method": None,
         "payout_details": None,
-        "role": "admin",
+        "role": "owner",
         "is_blocked": False,
+        "referral_code": generate_referral_code(),
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
-    logger.info("Admin user created from ADMIN_EMAIL")
+    logger.info("Owner user created from ADMIN_EMAIL")
 
 
 @api_router.post("/seed")
@@ -1123,7 +1738,9 @@ async def seed_data():
             sample_tasks.append({
                 "task_id": f"task_{uuid.uuid4().hex[:12]}",
                 **item,
+                "approved_count": 0,
                 "is_active": True,
+                "status": "active",
                 "created_at": datetime.now(timezone.utc).isoformat(),
             })
         await db.tasks.insert_many(sample_tasks)
@@ -1132,6 +1749,38 @@ async def seed_data():
     await ensure_admin_from_env()
     return {"message": "Seed data created", "tasks_created": created}
 
+
+wave_ctx = {
+    "db": db,
+    "get_current_user": get_current_user,
+    "get_admin_user": get_admin_user,
+    "public_user": public_user,
+    "auth_payload": auth_payload,
+    "create_session": create_session,
+    "set_session_cookie": set_session_cookie,
+    "client_ip_from_request": client_ip_from_request,
+    "generate_referral_code": generate_referral_code,
+    "ensure_user_referral_code": ensure_user_referral_code,
+    "hash_password": hash_password,
+    "verify_password": verify_password,
+    "user_role": user_role,
+    "get_site_settings": get_site_settings,
+}
+register_wave2(api_router, {
+    "db": db,
+    "get_current_user": get_current_user,
+    "get_admin_user": get_admin_user,
+    "public_user": public_user,
+    "auth_payload": auth_payload,
+    "create_session": create_session,
+    "set_session_cookie": set_session_cookie,
+    "client_ip_from_request": client_ip_from_request,
+    "generate_referral_code": generate_referral_code,
+    "ensure_user_referral_code": ensure_user_referral_code,
+    "hash_password": hash_password,
+    "user_role": user_role,
+})
+register_wave3(api_router, wave_ctx)
 
 app.include_router(api_router)
 
@@ -1150,6 +1799,12 @@ async def startup_db():
         await client.admin.command("ping")
         await ensure_indexes()
         await ensure_admin_from_env()
+        await seed_starter_promo(db)
+        async for user in db.users.find(
+            {"$or": [{"referral_code": {"$exists": False}}, {"referral_code": None}, {"referral_code": ""}]},
+            {"_id": 0, "user_id": 1, "referral_code": 1},
+        ):
+            await ensure_user_referral_code(user)
         logger.info("Connected to MongoDB database '%s'", db_name)
     except Exception:
         logger.exception("MongoDB startup check failed")

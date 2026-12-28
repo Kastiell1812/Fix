@@ -1,10 +1,9 @@
-import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
+import i18n from "i18next";
+import { initReactI18next } from "react-i18next";
 
 const resources = {
   pl: {
     translation: {
-      // Navigation
       nav: {
         dashboard: "Panel",
         tasks: "Zadania",
@@ -12,9 +11,20 @@ const resources = {
         withdrawals: "Wypłaty",
         profile: "Profil",
         admin: "Admin",
-        logout: "Wyloguj"
+        staff: "Panel",
+        logout: "Wyloguj",
+        terms: "Regulamin",
+        history: "Historia",
+        leaderboard: "Ranking",
+        support: "Pomoc",
       },
-      // Auth
+      roles: {
+        user: "Użytkownik",
+        tester: "Tester",
+        influencer: "Influencer",
+        admin: "Admin",
+        owner: "Właściciel",
+      },
       auth: {
         login: "Zaloguj się",
         register: "Zarejestruj się",
@@ -22,13 +32,14 @@ const resources = {
         password: "Hasło",
         name: "Imię",
         nickname: "Pseudonim",
-        or: "lub",
-        continueWithGoogle: "Kontynuuj z Google",
         noAccount: "Nie masz konta?",
         hasAccount: "Masz już konto?",
-        invalidCredentials: "Nieprawidłowy email lub hasło"
+        invalidCredentials: "Nieprawidłowy email lub hasło",
+        referralCode: "Kod polecający (opcjonalnie)",
+        acceptTerms: "Rejestrując się, akceptujesz wszystkie zasady serwisu.",
+        termsLink: "Regulamin",
+        mustAcceptTerms: "Musisz zaakceptować regulamin",
       },
-      // Dashboard
       dashboard: {
         welcome: "Witaj",
         balance: "Twój balans",
@@ -36,76 +47,93 @@ const resources = {
         availableTasks: "Dostępne zadania",
         recentSubmissions: "Ostatnie zgłoszenia",
         noTasks: "Brak dostępnych zadań",
-        noSubmissions: "Brak zgłoszeń"
+        noSubmissions: "Brak zgłoszeń",
+        referralTitle: "Twój kod polecający",
+        referralHint: "Otrzymasz +2 zł, gdy zaproszona osoba wykona pierwsze zatwierdzone zadanie.",
+        copy: "Kopiuj",
+        copied: "Skopiowano",
+        seeAll: "Zobacz wszystkie zadania →",
       },
-      // Tasks
       tasks: {
         complete: "Wykonaj zadanie",
         reward: "Nagroda",
         uploadScreenshot: "Prześlij screenshot",
         submit: "Wyślij zgłoszenie",
         goToTask: "Przejdź do zadania",
+        all: "Wszystkie",
+        mapsHold: "Opinie Google Maps są weryfikowane do 48 godzin, aby upewnić się, że nie znikną.",
+        hide: "Ukryj",
+        unhide: "Przywróć",
+        showHidden: "Pokaż ukryte",
+        mapsWait: "Weryfikacja Google Maps za",
+        rejectionReason: "Powód odrzucenia",
         status: {
           pending: "Oczekuje",
           approved: "Zaakceptowane",
-          rejected: "Odrzucone"
+          rejected: "Odrzucone",
         },
         platforms: {
           youtube: "YouTube",
           tiktok: "TikTok",
           instagram: "Instagram",
           telegram: "Telegram",
-          google_maps: "Google Maps"
-        }
+          facebook: "Facebook",
+          znanylekarz: "ZnanyLekarz",
+          google_maps: "Google Maps",
+        },
+        actions: {
+          like: "Polubienie",
+          comment: "Komentarz",
+          subscribe: "Subskrypcja / obserwowanie",
+          review: "Opinia",
+        },
       },
-      // Withdrawals
       withdrawals: {
         title: "Wypłaty",
         currentBalance: "Aktualny balans",
         requestWithdrawal: "Wypłać środki",
         amount: "Kwota",
-        minAmount: "Minimalna wypłata: 20 PLN",
+        minAmount: "Minimalna wypłata: 20 zł",
         history: "Historia wypłat",
         noHistory: "Brak historii wypłat",
+        payoutTime: "Wypłaty BLIK realizujemy w ciągu do 24 godzin.",
+        rate: "1 zł = 1 punkt",
         status: {
           pending: "W trakcie realizacji",
           completed: "Zrealizowano",
-          rejected: "Odrzucono"
+          rejected: "Odrzucono",
         },
         insufficientBalance: "Niewystarczający balans",
-        setPayoutFirst: "Najpierw ustaw metodę wypłaty w profilu"
+        setPayoutFirst: "Najpierw ustaw numer telefonu BLIK w profilu",
+        blikOnly: "Wypłaty są realizowane wyłącznie przez BLIK.",
       },
-      // Profile
       profile: {
         title: "Profil",
-        payoutMethod: "Metoda wypłaty",
-        payoutDetails: "Dane do wypłaty",
+        payoutMethod: "Wypłata BLIK",
+        payoutDetails: "Numer telefonu BLIK",
         save: "Zapisz zmiany",
-        methods: {
-          blik: "BLIK",
-          paypal: "PayPal",
-          revolut: "Revolut"
-        },
-        placeholders: {
-          blik: "Numer telefonu do BLIK",
-          paypal: "Email PayPal",
-          revolut: "Tag Revolut lub numer telefonu"
-        }
+        referralCode: "Kod polecający",
+        removeAvatar: "Usuń zdjęcie",
+        changePassword: "Zmień hasło",
+        currentPassword: "Aktualne hasło",
+        newPassword: "Nowe hasło",
+        methods: { blik: "BLIK" },
+        placeholders: { blik: "Numer telefonu do BLIK" },
       },
-      // Admin
       admin: {
         dashboard: "Panel administracyjny",
         tasks: "Zarządzanie zadaniami",
         submissions: "Zgłoszenia",
         users: "Użytkownicy",
         withdrawals: "Wypłaty",
-        taskRequests: "Zgłoszenia zadań",
+        blikPayments: "Płatności BLIK",
+        settings: "Ustawienia",
         stats: {
           totalUsers: "Użytkownicy",
           activeTasks: "Aktywne zadania",
           pendingSubmissions: "Oczekujące zgłoszenia",
           pendingWithdrawals: "Oczekujące wypłaty",
-          pendingTaskRequests: "Nowe zgłoszenia zadań"
+          pendingBlik: "Oczekujące płatności BLIK",
         },
         createTask: "Dodaj zadanie",
         editTask: "Edytuj zadanie",
@@ -114,14 +142,78 @@ const resources = {
         reject: "Odrzuć",
         markCompleted: "Oznacz jako zrealizowane",
         addPoints: "Dodaj punkty",
-        removePoints: "Odejmij punkty"
+        confirmPayment: "Potwierdź płatność BLIK",
+        cancelPayment: "Odrzuć / anuluj",
+        duplicateIp: "Duplikat IP",
+        duplicatesOnly: "Tylko duplikaty IP",
+        registrationIp: "IP rejestracji",
+        lastIp: "Ostatnie IP",
+        changeRole: "Zmień rolę",
+        deleteUser: "Usuń użytkownika",
+        rejectionReason: "Powód odrzucenia",
+        blikPhone: "Numer telefonu BLIK",
+        blikInstructions: "Instrukcje BLIK",
+        saveSettings: "Zapisz ustawienia",
+        readOnly: "Tylko podgląd",
       },
-      // Add Task (user submits task)
       addTask: {
         title: "Dodaj swoje zadanie",
-        subtitle: "Chcesz promować swoje social media? Dodaj zadanie, a inni użytkownicy je wykonają!"
+        subtitle: "Wybierz usługę, liczbę wykonań i cenę. 1 zł = 1 punkt.",
+        service: "Usługa",
+        action: "Rodzaj akcji",
+        link: "Link docelowy",
+        description: "Opis",
+        quantity: "Liczba wykonań",
+        price: "Cena za wykonanie (zł)",
+        total: "Całkowity koszt",
+        payPoints: "Zapłać zarobionymi punktami",
+        payBlik: "Zapłać BLIK",
+        blikPhone: "Numer BLIK odbiorcy",
+        blikMissing: "Numer BLIK nie jest jeszcze skonfigurowany. Skontaktuj się z administracją.",
+        commentCode: "Kod komentarza przelewu",
+        blikWarning: "Musisz wpisać dokładnie ten komentarz w przelewie BLIK. W przeciwnym razie płatność nie zostanie zaksięgowana, a środki nie podlegają zwrotowi.",
+        pendingPayment: "Oczekuje na płatność BLIK",
+        myTasks: "Moje zadania",
       },
-      // Common
+      terms: {
+        title: "Regulamin",
+        intro: "Korzystając z TaskPay, akceptujesz poniższe zasady.",
+        oneAccount: "Dozwolone jest maksymalnie 1 konto na osobę. Multikonta są zabronione.",
+        blik: "Wypłaty są realizowane wyłącznie przez BLIK, minimum 20 zł, w czasie do 24 godzin.",
+        rate: "1 zł = 1 punkt.",
+        comment: "Przy płatności BLIK za zadanie musisz wpisać dokładny kod komentarza. Brak lub błędny komentarz oznacza, że płatność nie zostanie zaksięgowana i środki nie podlegają zwrotowi.",
+        maps: "Opinie Google Maps są weryfikowane w czasie do 48 godzin.",
+        referral: "Bonus polecający wynosi +2 zł i jest przyznawany dopiero po pierwszym zatwierdzonym zadaniu zaproszonej osoby. Bonus jest blokowany, gdy IP rejestracji lub ostatnie IP zaproszonej osoby pokrywa się z IP osoby polecającej.",
+        payoutFee: "Od każdej wypłaty pobieramy stałą opłatę 1 zł. Przy wypłacie 20 zł użytkownik otrzymuje 19 zł.",
+        blikFee: "Przy płatności BLIK za zadanie doliczamy 2 zł opłaty serwisowej do budżetu zadania.",
+      },
+
+      levels: { newcomer: "Nowicjusz", active: "Aktywny", gold: "Złoty", legend: "Legenda", diamond: "Diamentowy" },
+      payoutProgress: { left: "Zostało {{amount}} zł do wypłaty", ready: "Możesz już wypłacić środki" },
+      history: { empty: "Brak transakcji" },
+      support: { subject: "Temat", message: "Wiadomość", send: "Wyślij", reply: "Odpowiedz" },
+      checkin: { claim: "Odbierz dzienny bonus", wait: "Następny bonus za", trusted: "Zaufany wykonawca" },
+      fees: { amount: "Kwota", fee: "Fee -1 zł", net: "Do wypłaty", budget: "Budżet", blikFee: "Opłata BLIK +2 zł", payable: "Do zapłaty" },
+      report: { button: "Zgłoś link", reason: "Powód zgłoszenia" },
+      sort: { highest: "Najwyżej płatne", newest: "Najnowsze" },
+      landingStats: { tasks: "Wykonane zadania", paid: "Wypłacone zł", users: "Użytkownicy" },
+
+      promo: { redeem: "Zrealizuj kod" },
+      share: { invite: "Dołącz do TaskPay z moim kodem {{code}}: https://task-pay.eu", copyInvite: "Kopiuj zaproszenie" },
+      search: { tasks: "Szukaj zadań" },
+      badges: { first_payout: "Pierwsza wypłata", five_invites: "5 zaproszonych", clean_approvals: "20 czystych akceptacji", trusted_worker: "Zaufany wykonawca", gold: "Złoty", legend: "Legenda", diamond: "Diamentowy" },
+      maintenance: { title: "Przerwa techniczna", default: "Wrócimy wkrótce." },
+      leaderboard: { approved: "Zatwierdzone zadania", joined: "Dołączył" },
+      faq: {
+        title: "FAQ",
+        commentQ: "Komentarz BLIK", commentA: "Musisz wpisać dokładny kod komentarza. Bez niego płatność nie przejdzie i środki nie podlegają zwrotowi.",
+        feesQ: "Opłaty", feesA: "Płatność BLIK za zadanie: +2 zł. Wypłata: -1 zł.",
+        payoutQ: "Wypłaty", payoutA: "Minimum 20 zł, realizacja do 24 godzin.",
+        mapsQ: "Google Maps", mapsA: "Opinie są weryfikowane do 48 godzin.",
+        rateQ: "Kurs", rateA: "1 zł = 1 punkt.",
+        referralQ: "Polecenia", referralA: "+2 zł po pierwszym zatwierdzonym zadaniu zaproszonej osoby; bonus jest blokowany przy tym samym IP.",
+        levelsQ: "Poziomy", levelsA: "Złoty od 20 zadań, Legenda od 50, Diamentowy od 100."
+      },
       common: {
         loading: "Ładowanie...",
         error: "Wystąpił błąd",
@@ -131,9 +223,9 @@ const resources = {
         delete: "Usuń",
         edit: "Edytuj",
         back: "Wróć",
-        close: "Zamknij"
+        close: "Zamknij",
+        copy: "Kopiuj",
       },
-      // Landing
       landing: {
         hero: "Zarabiaj wykonując proste zadania w social media",
         subtitle: "Polub, obserwuj, komentuj - i zamień to na prawdziwe pieniądze!",
@@ -144,167 +236,266 @@ const resources = {
         step2: "Wykonuj zadania",
         step2Desc: "Wybierz zadania i prześlij dowód wykonania",
         step3: "Wypłać pieniądze",
-        step3Desc: "Zamień punkty na prawdziwe pieniądze (1 pkt = 1 PLN)"
-      }
-    }
+        step3Desc: "Zamień punkty na prawdziwe pieniądze (1 pkt = 1 zł)",
+        payments: "Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK.",
+        recentPayouts: "Ostatnie wypłaty",
+      },
+    },
   },
-  ua: {
+  en: {
     translation: {
-      // Navigation
       nav: {
-        dashboard: "Панель",
-        tasks: "Завдання",
-        addTask: "Додати завдання",
-        withdrawals: "Виведення",
-        profile: "Профіль",
-        admin: "Адмін",
-        logout: "Вийти"
+        dashboard: "Dashboard",
+        tasks: "Tasks",
+        addTask: "Add task",
+        withdrawals: "Payouts",
+        profile: "Profile",
+        admin: "Admin",
+        staff: "Staff",
+        logout: "Log out",
+        terms: "Terms of Service",
+        history: "History",
+        leaderboard: "Leaderboard",
+        support: "Support",
       },
-      // Auth
+      roles: {
+        user: "User",
+        tester: "Tester",
+        influencer: "Influencer",
+        admin: "Admin",
+        owner: "Owner",
+      },
       auth: {
-        login: "Увійти",
-        register: "Зареєструватися",
+        login: "Log in",
+        register: "Register",
         email: "Email",
-        password: "Пароль",
-        name: "Ім'я",
-        nickname: "Нікнейм",
-        or: "або",
-        continueWithGoogle: "Продовжити з Google",
-        noAccount: "Немає акаунту?",
-        hasAccount: "Вже є акаунт?",
-        invalidCredentials: "Невірний email або пароль"
+        password: "Password",
+        name: "Name",
+        nickname: "Nickname",
+        noAccount: "Don't have an account?",
+        hasAccount: "Already have an account?",
+        invalidCredentials: "Invalid email or password",
+        referralCode: "Referral code (optional)",
+        acceptTerms: "By registering, you agree to all rules of the service.",
+        termsLink: "Terms of Service",
+        mustAcceptTerms: "You must accept the Terms of Service",
       },
-      // Dashboard
       dashboard: {
-        welcome: "Вітаємо",
-        balance: "Ваш баланс",
-        points: "балів",
-        availableTasks: "Доступні завдання",
-        recentSubmissions: "Останні заявки",
-        noTasks: "Немає доступних завдань",
-        noSubmissions: "Немає заявок"
+        welcome: "Welcome",
+        balance: "Your balance",
+        points: "points",
+        availableTasks: "Available tasks",
+        recentSubmissions: "Recent submissions",
+        noTasks: "No tasks available",
+        noSubmissions: "No submissions",
+        referralTitle: "Your referral code",
+        referralHint: "You earn +2 PLN after the invited user completes their first approved task.",
+        copy: "Copy",
+        copied: "Copied",
+        seeAll: "See all tasks →",
       },
-      // Tasks
       tasks: {
-        complete: "Виконати завдання",
-        reward: "Нагорода",
-        uploadScreenshot: "Завантажити скріншот",
-        submit: "Надіслати заявку",
-        goToTask: "Перейти до завдання",
+        complete: "Complete task",
+        reward: "Reward",
+        uploadScreenshot: "Upload a screenshot",
+        submit: "Submit proof",
+        goToTask: "Go to task",
+        all: "All",
+        mapsHold: "Google Maps reviews are verified after up to 48 hours to make sure they do not disappear.",
+        hide: "Hide",
+        unhide: "Unhide",
+        showHidden: "Show hidden",
+        mapsWait: "Google Maps verification in",
+        rejectionReason: "Rejection reason",
         status: {
-          pending: "Очікує",
-          approved: "Схвалено",
-          rejected: "Відхилено"
+          pending: "Pending",
+          approved: "Approved",
+          rejected: "Rejected",
         },
         platforms: {
           youtube: "YouTube",
           tiktok: "TikTok",
           instagram: "Instagram",
           telegram: "Telegram",
-          google_maps: "Google Maps"
-        }
+          facebook: "Facebook",
+          znanylekarz: "ZnanyLekarz",
+          google_maps: "Google Maps",
+        },
+        actions: {
+          like: "Like",
+          comment: "Comment",
+          subscribe: "Subscribe / Follow",
+          review: "Review",
+        },
       },
-      // Withdrawals
       withdrawals: {
-        title: "Виведення коштів",
-        currentBalance: "Поточний баланс",
-        requestWithdrawal: "Вивести кошти",
-        amount: "Сума",
-        minAmount: "Мінімальне виведення: 20 PLN",
-        history: "Історія виведень",
-        noHistory: "Немає історії виведень",
+        title: "Payouts",
+        currentBalance: "Current balance",
+        requestWithdrawal: "Request payout",
+        amount: "Amount",
+        minAmount: "Minimum payout: 20 PLN",
+        history: "Payout history",
+        noHistory: "No payout history",
+        payoutTime: "BLIK payouts are processed in up to 24 hours.",
+        rate: "1 PLN = 1 point",
         status: {
-          pending: "В обробці",
-          completed: "Виконано",
-          rejected: "Відхилено"
+          pending: "Pending",
+          completed: "Completed",
+          rejected: "Rejected",
         },
-        insufficientBalance: "Недостатній баланс",
-        setPayoutFirst: "Спочатку встановіть метод виплати в профілі"
+        insufficientBalance: "Insufficient balance",
+        setPayoutFirst: "Set your BLIK phone number in profile first",
+        blikOnly: "Payouts are processed by BLIK only.",
       },
-      // Profile
       profile: {
-        title: "Профіль",
-        payoutMethod: "Метод виплати",
-        payoutDetails: "Дані для виплати",
-        save: "Зберегти зміни",
-        methods: {
-          blik: "BLIK",
-          paypal: "PayPal",
-          revolut: "Revolut"
-        },
-        placeholders: {
-          blik: "Номер телефону для BLIK",
-          paypal: "Email PayPal",
-          revolut: "Тег Revolut або номер телефону"
-        }
+        title: "Profile",
+        payoutMethod: "BLIK payout",
+        payoutDetails: "BLIK phone number",
+        save: "Save changes",
+        referralCode: "Referral code",
+        removeAvatar: "Remove photo",
+        changePassword: "Change password",
+        currentPassword: "Current password",
+        newPassword: "New password",
+        methods: { blik: "BLIK" },
+        placeholders: { blik: "BLIK phone number" },
       },
-      // Admin
       admin: {
-        dashboard: "Панель адміністратора",
-        tasks: "Управління завданнями",
-        submissions: "Заявки",
-        users: "Користувачі",
-        withdrawals: "Виведення",
-        taskRequests: "Заявки на завдання",
+        dashboard: "Admin dashboard",
+        tasks: "Task management",
+        submissions: "Submissions",
+        users: "Users",
+        withdrawals: "Payouts",
+        blikPayments: "BLIK payments",
+        settings: "Settings",
         stats: {
-          totalUsers: "Користувачі",
-          activeTasks: "Активні завдання",
-          pendingSubmissions: "Очікуючі заявки",
-          pendingWithdrawals: "Очікуючі виведення",
-          pendingTaskRequests: "Нові заявки на завдання"
+          totalUsers: "Users",
+          activeTasks: "Active tasks",
+          pendingSubmissions: "Pending submissions",
+          pendingWithdrawals: "Pending payouts",
+          pendingBlik: "Pending BLIK payments",
         },
-        createTask: "Додати завдання",
-        editTask: "Редагувати завдання",
-        deleteTask: "Видалити завдання",
-        approve: "Схвалити",
-        reject: "Відхилити",
-        markCompleted: "Позначити як виконане",
-        addPoints: "Додати бали",
-        removePoints: "Зняти бали"
+        createTask: "Add task",
+        editTask: "Edit task",
+        deleteTask: "Delete task",
+        approve: "Approve",
+        reject: "Reject",
+        markCompleted: "Mark as completed",
+        addPoints: "Add points",
+        confirmPayment: "Confirm BLIK payment",
+        cancelPayment: "Reject / cancel",
+        duplicateIp: "Duplicate IP",
+        duplicatesOnly: "Duplicate IPs only",
+        registrationIp: "Registration IP",
+        lastIp: "Last IP",
+        changeRole: "Change role",
+        deleteUser: "Delete user",
+        rejectionReason: "Rejection reason",
+        blikPhone: "BLIK receiver phone number",
+        blikInstructions: "BLIK instructions",
+        saveSettings: "Save settings",
+        readOnly: "Read only",
       },
-      // Add Task (user submits task)
       addTask: {
-        title: "Додати своє завдання",
-        subtitle: "Хочете просувати свої соціальні мережі? Додайте завдання, і інші користувачі його виконають!"
+        title: "Create your task",
+        subtitle: "Choose a service, quantity, and price. 1 PLN = 1 point.",
+        service: "Service",
+        action: "Action type",
+        link: "Target link",
+        description: "Description",
+        quantity: "Number of completions",
+        price: "Price per completion (PLN)",
+        total: "Total cost",
+        payPoints: "Pay with earned points",
+        payBlik: "Pay with BLIK",
+        blikPhone: "BLIK receiver phone number",
+        blikMissing: "The BLIK phone number is not configured yet. Contact the administration.",
+        commentCode: "Transfer comment code",
+        blikWarning: "You must enter this exact comment in the BLIK transfer. Otherwise the payment will not go through and the money is non-refundable.",
+        pendingPayment: "Awaiting BLIK payment",
+        myTasks: "My tasks",
       },
-      // Common
+      terms: {
+        title: "Terms of Service",
+        intro: "By using TaskPay, you agree to the following rules.",
+        oneAccount: "A maximum of 1 account per person is allowed. Multi-accounts are banned.",
+        blik: "Payouts are BLIK only, with a minimum of 20 PLN, processed in up to 24 hours.",
+        rate: "1 PLN = 1 point.",
+        comment: "When paying for a task with BLIK you must enter the exact comment code. A missing or incorrect comment means the payment will not go through and the money is non-refundable.",
+        maps: "Google Maps reviews are verified after up to 48 hours.",
+        referral: "The referral bonus is +2 PLN and is awarded only after the invited user completes their first approved task. The bonus is blocked if the invited user's registration IP or last IP matches the referrer's IP.",
+        payoutFee: "Every payout has a fixed 1 PLN platform fee. A 20 PLN payout sends 19 PLN to BLIK.",
+        blikFee: "BLIK task payments add a 2 PLN service fee on top of the task budget.",
+      },
+
+      levels: { newcomer: "Newcomer", active: "Active", gold: "Gold", legend: "Legend", diamond: "Diamond" },
+      payoutProgress: { left: "{{amount}} zł left until payout", ready: "You can request a payout" },
+      history: { empty: "No transactions yet" },
+      support: { subject: "Subject", message: "Message", send: "Send", reply: "Reply" },
+      checkin: { claim: "Claim Daily Bonus", wait: "Next bonus in", trusted: "Trusted Worker" },
+      fees: { amount: "Amount", fee: "Fee -1 PLN", net: "You receive", budget: "Budget", blikFee: "BLIK fee +2 PLN", payable: "Total payable" },
+      report: { button: "Report link", reason: "Report reason" },
+      sort: { highest: "Highest paying", newest: "Newest" },
+      landingStats: { tasks: "Tasks completed", paid: "PLN paid out", users: "Registered users" },
+
+      promo: { redeem: "Redeem code" },
+      share: { invite: "Join TaskPay with my code {{code}}: https://task-pay.eu", copyInvite: "Copy invite text" },
+      search: { tasks: "Search tasks" },
+      badges: { first_payout: "First payout", five_invites: "5 invited friends", clean_approvals: "20 clean approvals", trusted_worker: "Trusted Worker", gold: "Gold", legend: "Legend", diamond: "Diamond" },
+      maintenance: { title: "Maintenance", default: "We will be back soon." },
+      leaderboard: { approved: "Approved tasks", joined: "Joined" },
+      faq: {
+        title: "FAQ",
+        commentQ: "BLIK comment", commentA: "You must enter the exact comment code. Otherwise the payment will not go through and the money is non-refundable.",
+        feesQ: "Fees", feesA: "BLIK task payment: +2 PLN. Payout: -1 PLN.",
+        payoutQ: "Payouts", payoutA: "Minimum 20 PLN, processed in up to 24 hours.",
+        mapsQ: "Google Maps", mapsA: "Reviews are verified after up to 48 hours.",
+        rateQ: "Rate", rateA: "1 PLN = 1 point.",
+        referralQ: "Referrals", referralA: "+2 PLN after the invited user's first approved task; blocked when IPs match.",
+        levelsQ: "Levels", levelsA: "Gold from 20 tasks, Legend from 50, Diamond from 100."
+      },
       common: {
-        loading: "Завантаження...",
-        error: "Виникла помилка",
-        success: "Успіх",
-        cancel: "Скасувати",
-        save: "Зберегти",
-        delete: "Видалити",
-        edit: "Редагувати",
-        back: "Назад",
-        close: "Закрити"
+        loading: "Loading...",
+        error: "Something went wrong",
+        success: "Success",
+        cancel: "Cancel",
+        save: "Save",
+        delete: "Delete",
+        edit: "Edit",
+        back: "Back",
+        close: "Close",
+        copy: "Copy",
       },
-      // Landing
       landing: {
-        hero: "Заробляйте виконуючи прості завдання в соціальних мережах",
-        subtitle: "Лайкайте, підписуйтесь, коментуйте - і перетворюйте це на реальні гроші!",
-        getStarted: "Почати заробляти",
-        howItWorks: "Як це працює?",
-        step1: "Зареєструйтесь",
-        step1Desc: "Створіть безкоштовний акаунт за кілька секунд",
-        step2: "Виконуйте завдання",
-        step2Desc: "Виберіть завдання та надішліть доказ виконання",
-        step3: "Виведіть гроші",
-        step3Desc: "Обміняйте бали на реальні гроші (1 бал = 1 PLN)"
-      }
-    }
-  }
+        hero: "Earn money by completing simple social media tasks",
+        subtitle: "Like, follow, comment — and turn it into real money!",
+        getStarted: "Start earning",
+        howItWorks: "How does it work?",
+        step1: "Register",
+        step1Desc: "Create a free account in seconds",
+        step2: "Complete tasks",
+        step2Desc: "Pick tasks and upload proof of completion",
+        step3: "Withdraw money",
+        step3Desc: "Exchange points for real money (1 pt = 1 PLN)",
+        payments: "Payouts and task payments are processed by BLIK only.",
+        recentPayouts: "Recent payouts",
+      },
+    },
+  },
 };
+
+const storedLanguage = localStorage.getItem("language");
+const initialLanguage = storedLanguage === "en" || storedLanguage === "pl" ? storedLanguage : "pl";
 
 i18n
   .use(initReactI18next)
   .init({
     resources,
-    lng: localStorage.getItem('language') || 'pl',
-    fallbackLng: 'pl',
+    lng: initialLanguage,
+    fallbackLng: "pl",
     interpolation: {
-      escapeValue: false
-    }
+      escapeValue: false,
+    },
   });
 
 export default i18n;

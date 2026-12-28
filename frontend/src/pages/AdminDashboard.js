@@ -8,8 +8,10 @@ import {
   Users, ListTodo, Upload, Wallet, LayoutDashboard,
   Plus, Edit, Trash2, Check, X, ChevronLeft,
   Youtube, Music2, Instagram, Send, MapPin, Sparkles,
-  FileText, Coins
+  FileText, Coins, Settings
 } from "lucide-react";
+import { useAuth } from "../auth";
+import { isManagerRole, canReviewSubmissions } from "../catalog";
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const API = `${BACKEND_URL}/api`;
@@ -17,17 +19,30 @@ const API = `${BACKEND_URL}/api`;
 // Admin Navigation
 const AdminNav = () => {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const manager = isManagerRole(user?.role);
 
-  const navItems = [
-    { to: "/admin", icon: LayoutDashboard, label: t("admin.dashboard"), exact: true },
-    { to: "/admin/task-requests", icon: FileText, label: t("admin.taskRequests") },
-    { to: "/admin/tasks", icon: ListTodo, label: t("admin.tasks") },
-    { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
-    { to: "/admin/users", icon: Users, label: t("admin.users") },
-    { to: "/admin/withdrawals", icon: Wallet, label: t("admin.withdrawals") },
-  ];
+  const navItems = manager
+    ? [
+        { to: "/admin", icon: LayoutDashboard, label: t("admin.dashboard"), exact: true },
+        { to: "/admin/blik-payments", icon: FileText, label: t("admin.blikPayments") },
+        { to: "/admin/tasks", icon: ListTodo, label: t("admin.tasks") },
+        { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
+        { to: "/admin/users", icon: Users, label: t("admin.users") },
+        { to: "/admin/withdrawals", icon: Wallet, label: t("admin.withdrawals") },
+        { to: "/admin/settings", icon: Settings, label: t("admin.settings") },
+        { to: "/admin/reports", icon: FileText, label: "Reports" },
+        { to: "/admin/support", icon: Users, label: "Support" },
+        { to: "/admin/transactions", icon: Coins, label: "Ledger" },
+        { to: "/admin/promos", icon: FileText, label: "Promos" },
+        { to: "/admin/blacklist", icon: FileText, label: "Blacklist" },
+        ...(user?.role === "owner" ? [{ to: "/admin/audit", icon: FileText, label: "Audit" }] : []),
+      ]
+    : [
+        { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
+      ];
 
   const isActive = (path, exact) => {
     if (exact) return location.pathname === path;
@@ -149,7 +164,9 @@ const AdminTasks = () => {
     title: "",
     description: "",
     platform: "youtube",
-    reward_points: 5,
+    action_type: "like",
+    reward_points: "5",
+    quantity: "10",
     task_link: ""
   });
 
@@ -167,15 +184,20 @@ const AdminTasks = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      const payload = {
+        ...formData,
+        reward_points: parseInt(formData.reward_points, 10) || 1,
+        quantity: parseInt(formData.quantity, 10) || 1,
+      };
       if (editingTask) {
-        await axios.put(`${API}/admin/tasks/${editingTask.task_id}`, formData);
+        await axios.put(`${API}/admin/tasks/${editingTask.task_id}`, payload);
       } else {
-        await axios.post(`${API}/admin/tasks`, formData);
+        await axios.post(`${API}/admin/tasks`, payload);
       }
       toast.success(t("common.success"));
       setShowModal(false);
       setEditingTask(null);
-      setFormData({ title: "", description: "", platform: "youtube", reward_points: 5, task_link: "" });
+      setFormData({ title: "", description: "", platform: "youtube", action_type: "like", reward_points: "5", quantity: "10", task_link: "" });
       fetchTasks();
     } catch (error) {
       toast.error(t("common.error"));
@@ -199,7 +221,9 @@ const AdminTasks = () => {
       title: task.title,
       description: task.description,
       platform: task.platform,
-      reward_points: task.reward_points,
+      action_type: task.action_type || "like",
+      reward_points: String(task.reward_points ?? ""),
+      quantity: String(task.quantity ?? ""),
       task_link: task.task_link
     });
     setShowModal(true);
@@ -231,7 +255,7 @@ const AdminTasks = () => {
         <button
           onClick={() => {
             setEditingTask(null);
-            setFormData({ title: "", description: "", platform: "youtube", reward_points: 5, task_link: "" });
+            setFormData({ title: "", description: "", platform: "youtube", action_type: "like", reward_points: "5", quantity: "10", task_link: "" });
             setShowModal(true);
           }}
           className="flex items-center gap-2 px-4 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii"
@@ -325,6 +349,8 @@ const AdminTasks = () => {
                   <option value="tiktok">TikTok</option>
                   <option value="instagram">Instagram</option>
                   <option value="telegram">Telegram</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="znanylekarz">ZnanyLekarz</option>
                   <option value="google_maps">Google Maps</option>
                 </select>
               </div>
@@ -332,11 +358,11 @@ const AdminTasks = () => {
               <div>
                 <label className="block text-sm font-medium mb-2">Nagroda (punkty)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={formData.reward_points}
-                  onChange={(e) => setFormData({ ...formData, reward_points: parseInt(e.target.value) })}
+                  onChange={(e) => setFormData({ ...formData, reward_points: e.target.value.replace(/[^\d]/g, "") })}
                   className="w-full input-kawaii"
-                  min="1"
                   required
                   data-testid="task-reward-input"
                 />
@@ -398,13 +424,22 @@ const AdminSubmissions = () => {
     fetchSubmissions();
   }, [fetchSubmissions]);
 
+  const { user } = useAuth();
+  const canReview = canReviewSubmissions(user?.role);
+
   const handleReview = async (submissionId, status) => {
+    let admin_note = null;
+    if (status === "rejected") {
+      admin_note = window.prompt(t("admin.rejectionReason"));
+      if (!admin_note) return;
+    }
     try {
-      await axios.put(`${API}/admin/submissions/${submissionId}`, { status });
+      await axios.put(`${API}/admin/submissions/${submissionId}`, { status, admin_note });
       toast.success(t("common.success"));
       fetchSubmissions();
     } catch (error) {
-      toast.error(t("common.error"));
+      const detail = error.response?.data?.detail;
+      toast.error(typeof detail === "string" ? detail : t("common.error"));
     }
   };
 
@@ -457,8 +492,16 @@ const AdminSubmissions = () => {
                   <span className={`inline-block mt-2 px-3 py-1 border-2 rounded-full text-sm font-semibold status-${sub.status}`}>
                     {t(`tasks.status.${sub.status}`)}
                   </span>
+                  {sub.admin_note && (
+                    <p className="text-sm text-gray-600 mt-2">{t("admin.rejectionReason")}: {sub.admin_note}</p>
+                  )}
+                  {sub.eligible_for_review_at && (
+                    <p className="text-xs text-amber-700 mt-2">
+                      {t("tasks.mapsHold")} {new Date(sub.eligible_for_review_at).toLocaleString()}
+                    </p>
+                  )}
                 </div>
-                {sub.status === "pending" && (
+                {sub.status === "pending" && canReview && (
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleReview(sub.submission_id, "approved")}
@@ -502,23 +545,56 @@ const AdminSubmissions = () => {
 // Admin Users List
 const AdminUsers = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
   const [pointsAmount, setPointsAmount] = useState("");
   const [pointsNote, setPointsNote] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [userQuery, setUserQuery] = useState("");
+  const [tempPassword, setTempPassword] = useState("");
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const fetchUsers = () => {
-    axios.get(`${API}/admin/users`)
+  const fetchUsers = useCallback(() => {
+    axios.get(`${API}/admin/users${duplicatesOnly ? "?duplicates_only=true" : ""}`)
       .then(res => setUsers(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
+  }, [duplicatesOnly]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
+
+  const canManage = (target) => {
+    if (!currentUser || target.user_id === currentUser.user_id) return false;
+    if (currentUser.role === "owner") return true;
+    if (currentUser.role !== "admin") return false;
+    return ["user", "tester", "influencer"].includes(target.role);
+  };
+
+  const handleRoleChange = async (userId, role) => {
+    try {
+      await axios.put(`${API}/admin/users/${userId}/role`, { role });
+      toast.success(t("common.success"));
+      fetchUsers();
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail;
+      toast.error(typeof errorMsg === "string" ? errorMsg : t("common.error"));
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm(t("admin.deleteUser"))) return;
+    try {
+      await axios.delete(`${API}/admin/users/${userId}`);
+      toast.success(t("common.success"));
+      fetchUsers();
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail;
+      toast.error(typeof errorMsg === "string" ? errorMsg : t("common.error"));
+    }
   };
 
   const openPointsModal = (user) => {
@@ -566,53 +642,94 @@ const AdminUsers = () => {
 
   return (
     <div data-testid="admin-users">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.users")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="text-3xl font-bold font-[Fredoka]">{t("admin.users")}</h1>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="px-3 py-2 border-2 border-black rounded-xl"
+            onClick={async () => {
+              const res = await axios.get(`${API}/admin/export-users`);
+              const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = "taskpay-users.json";
+              link.click();
+            }}
+          >
+            Export JSON
+          </button>
+          <label className="px-3 py-2 border-2 border-black rounded-xl cursor-pointer">
+            Import JSON
+            <input
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const parsed = JSON.parse(await file.text());
+                const users = Array.isArray(parsed) ? parsed : parsed.users;
+                const res = await axios.post(`${API}/admin/import-users`, { users });
+                toast.success(`created ${res.data.created} / updated ${res.data.updated} / skipped ${res.data.skipped}`);
+                fetchUsers();
+              }}
+            />
+          </label>
+        </div>
+        <label className="flex items-center gap-2 font-medium">
+          <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} data-testid="duplicates-only" />
+          {t("admin.duplicatesOnly")}
+        </label>
+        <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} className="input-kawaii" placeholder="Search users" data-testid="admin-user-search" />
+      </div>
 
       <div className="card-kawaii overflow-hidden bg-white">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b-2 border-black">
               <tr>
-                <th className="px-4 py-3 text-left font-semibold">Nickname</th>
-                <th className="px-4 py-3 text-left font-semibold">Wypłata</th>
-                <th className="px-4 py-3 text-left font-semibold">Punkty</th>
-                <th className="px-4 py-3 text-left font-semibold">IP</th>
+                <th className="px-4 py-3 text-left font-semibold">Email</th>
+                <th className="px-4 py-3 text-left font-semibold">{t("admin.changeRole")}</th>
+                <th className="px-4 py-3 text-left font-semibold">{t("dashboard.balance")}</th>
+                <th className="px-4 py-3 text-left font-semibold">{t("admin.registrationIp")}</th>
+                <th className="px-4 py-3 text-left font-semibold">{t("admin.lastIp")}</th>
                 <th className="px-4 py-3 text-left font-semibold">Status</th>
                 <th className="px-4 py-3 text-left font-semibold">Akcje</th>
               </tr>
             </thead>
             <tbody>
-              {users.map(user => (
+              {users.filter((user) => {
+                const hay = `${user.email} ${user.name} ${user.nickname} ${user.registration_ip || ""} ${user.last_ip || ""}`.toLowerCase();
+                return hay.includes(userQuery.toLowerCase());
+              }).map(user => (
                 <tr key={user.user_id} className={`border-b border-gray-200 ${user.is_blocked ? 'bg-red-50' : ''}`} data-testid={`admin-user-${user.user_id}`}>
                   <td className="px-4 py-3">
-                    <div className="font-medium">@{user.nickname}</div>
-                    <div className="text-xs text-gray-500">{user.email}</div>
+                    <div className="font-medium">{user.email}</div>
+                    <div className="text-xs text-gray-500">@{user.nickname}</div>
+                    {user.duplicate_ip && (
+                      <span className="inline-block mt-1 px-2 py-0.5 bg-orange-100 text-orange-700 rounded text-xs font-semibold">
+                        {t("admin.duplicateIp")}
+                      </span>
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600 text-sm">
-                    {user.payout_method ? `${user.payout_method}: ${user.payout_details}` : "-"}
-                  </td>
+                  <td className="px-4 py-3 text-sm font-semibold">{t(`roles.${user.role || "user"}`)}</td>
                   <td className="px-4 py-3">
                     <span className="inline-flex whitespace-nowrap px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold">
                       {user.points} pkt
                     </span>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="text-xs font-mono text-gray-500">
-                      {user.last_ip || user.ip_address || "-"}
-                    </div>
-                  </td>
+                  <td className="px-4 py-3 text-xs font-mono text-gray-500">{user.registration_ip || user.ip_address || "-"}</td>
+                  <td className="px-4 py-3 text-xs font-mono text-gray-500">{user.last_ip || "-"}</td>
                   <td className="px-4 py-3">
                     {user.is_blocked ? (
                       <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold">
                         ZABLOKOWANY
                       </span>
-                    ) : user.role === "admin" ? (
-                      <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-semibold">
-                        ADMIN
-                      </span>
                     ) : (
                       <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-semibold">
-                        AKTYWNY
+                        {t(`roles.${user.role || "user"}`)}
                       </span>
                     )}
                   </td>
@@ -626,7 +743,22 @@ const AdminUsers = () => {
                         <Coins className="w-4 h-4" />
                         Punkty
                       </button>
-                      {user.role !== "admin" && (
+                      {canManage(user) && (
+                        <select
+                          value={user.role}
+                          onChange={(e) => handleRoleChange(user.user_id, e.target.value)}
+                          className="px-2 py-2 border-2 border-black rounded-lg text-sm"
+                          data-testid={`role-${user.user_id}`}
+                        >
+                          {(currentUser?.role === "owner"
+                            ? ["user", "tester", "influencer", "admin", "owner"]
+                            : ["user", "tester", "influencer", "admin"]
+                          ).map((role) => (
+                            <option key={role} value={role}>{t(`roles.${role}`)}</option>
+                          ))}
+                        </select>
+                      )}
+                      {canManage(user) && (
                         <button
                           onClick={() => handleBlockUser(user.user_id)}
                           className={`inline-flex items-center gap-2 px-3 py-2 border-2 border-black rounded-lg font-semibold text-sm whitespace-nowrap ${
@@ -648,6 +780,29 @@ const AdminUsers = () => {
                           )}
                         </button>
                       )}
+                      {canManage(user) && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              const res = await axios.post(`${API}/admin/users/${user.user_id}/reset-password`);
+                              setTempPassword(res.data.temporary_password);
+                            } catch (error) {
+                              toast.error(error.response?.data?.detail || t("common.error"));
+                            }
+                          }}
+                          className="px-3 py-2 border-2 border-black rounded-lg text-sm font-semibold"
+                        >
+                          Reset password
+                        </button>
+                      )}
+                      {canManage(user) && (
+                        <button
+                          onClick={() => handleDeleteUser(user.user_id)}
+                          className="inline-flex items-center gap-2 px-3 py-2 bg-red-100 text-red-700 border-2 border-black rounded-lg font-semibold text-sm"
+                        >
+                          {t("admin.deleteUser")}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -656,6 +811,16 @@ const AdminUsers = () => {
           </table>
         </div>
       </div>
+
+      {tempPassword && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="card-kawaii p-6 bg-white max-w-md w-full">
+            <p className="font-bold mb-2">Temporary password</p>
+            <p className="font-mono mb-4">{tempPassword}</p>
+            <button className="px-4 py-2 border-2 border-black rounded-xl" onClick={() => setTempPassword("")}>Close</button>
+          </div>
+        </div>
+      )}
 
       {/* Points Modal */}
       {showModal && selectedUser && (
@@ -724,44 +889,42 @@ const AdminUsers = () => {
   );
 };
 
-// Admin Task Requests (User submitted tasks)
-const AdminTaskRequests = () => {
+// Admin BLIK payments
+const AdminBlikPayments = () => {
   const { t } = useTranslation();
-  const [requests, setRequests] = useState([]);
+  const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("pending");
 
-  const fetchRequests = useCallback(() => {
+  const fetchPayments = useCallback(() => {
     setLoading(true);
-    axios.get(`${API}/admin/task-requests${filter ? `?status=${filter}` : ""}`)
-      .then(res => setRequests(res.data))
+    axios.get(`${API}/admin/blik-payments`)
+      .then(res => setPayments(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [filter]);
+  }, []);
 
   useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+    fetchPayments();
+  }, [fetchPayments]);
 
-  const handleReview = async (requestId, status) => {
+  const handleConfirm = async (taskId) => {
     try {
-      await axios.put(`${API}/admin/task-requests/${requestId}`, { status });
-      toast.success(status === "approved" ? "Zadanie zaakceptowane i dodane!" : "Zgłoszenie odrzucone");
-      fetchRequests();
+      await axios.put(`${API}/admin/blik-payments/${taskId}/confirm`);
+      toast.success(t("common.success"));
+      fetchPayments();
     } catch (error) {
-      toast.error("Wystąpił błąd");
+      toast.error(t("common.error"));
     }
   };
 
-  const getPlatformIcon = (platform) => {
-    const icons = {
-      youtube: <Youtube className="w-5 h-5" />,
-      tiktok: <Music2 className="w-5 h-5" />,
-      instagram: <Instagram className="w-5 h-5" />,
-      telegram: <Send className="w-5 h-5" />,
-      google_maps: <MapPin className="w-5 h-5" />
-    };
-    return icons[platform] || <ListTodo className="w-5 h-5" />;
+  const handleReject = async (taskId) => {
+    try {
+      await axios.put(`${API}/admin/blik-payments/${taskId}/reject`);
+      toast.success(t("common.success"));
+      fetchPayments();
+    } catch (error) {
+      toast.error(t("common.error"));
+    }
   };
 
   if (loading) {
@@ -773,111 +936,122 @@ const AdminTaskRequests = () => {
   }
 
   return (
-    <div data-testid="admin-task-requests">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.taskRequests")}</h1>
-
-      {/* Info box */}
-      <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl mb-6">
-        <p className="text-sm">
-          <strong>Instrukcja:</strong> Sprawdź czy użytkownik zapłacił na Revolut ({" "}
-          <a href="https://revolut.me/valent59m2" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-            revolut.me/valent59m2
-          </a>
-          {" "}) z komentarzem zawierającym jego nickname. Po weryfikacji płatności zatwierdź zgłoszenie.
-        </p>
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        {["pending", "approved", "rejected", ""].map(status => (
-          <button
-            key={status}
-            onClick={() => setFilter(status)}
-            className={`px-4 py-2 rounded-xl border-2 border-black font-medium ${
-              filter === status ? "bg-[hsl(var(--primary))]" : "bg-white"
-            }`}
-            data-testid={`filter-req-${status || "all"}`}
-          >
-            {status === "" ? "Wszystkie" : status === "pending" ? "Oczekujące" : status === "approved" ? "Zaakceptowane" : "Odrzucone"}
-          </button>
-        ))}
-      </div>
-
-      {requests.length === 0 ? (
-        <p className="text-gray-500">Brak zgłoszeń</p>
+    <div data-testid="admin-blik-payments">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.blikPayments")}</h1>
+      {payments.length === 0 ? (
+        <p className="text-gray-500">{t("dashboard.noTasks")}</p>
       ) : (
         <div className="space-y-4">
-          {requests.map(req => (
-            <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`admin-task-request-${req.request_id}`}>
-              <div className="flex flex-col sm:flex-row items-start gap-4">
-                <div className={`w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center platform-${req.platform} shrink-0`}>
-                  {getPlatformIcon(req.platform)}
+          {payments.map((task) => (
+            <div key={task.task_id} className="card-kawaii p-4 bg-white">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex-1">
+                  <h3 className="font-bold">{task.title}</h3>
+                  <p className="text-sm text-gray-600">{task.created_by_email} • budget {task.budget ?? task.total_cost} zł + fee {task.fee ?? 2} zł = {task.total_payable ?? ((task.total_cost || 0) + 2)} zł</p>
+                  <p className="font-mono font-bold mt-1">{task.payment_comment}</p>
+                  <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
-                    <div>
-                      <h3 className="font-bold text-lg">{req.title}</h3>
-                      <p className="text-sm text-gray-500">
-                        od @{req.user_nickname} • {new Date(req.created_at).toLocaleString()}
-                      </p>
-                    </div>
-                    <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
-                      {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
-                    </span>
-                  </div>
-                  
-                  <p className="text-gray-700 mb-3">{req.description}</p>
-                  
-                  <div className="flex flex-wrap gap-3 mb-3">
-                    <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-semibold">
-                      Do akceptacji: {req.net_amount || (req.payment_amount - 1)} PLN
-                    </span>
-                    <span className="px-3 py-1 bg-gray-100 text-gray-500 rounded-full text-sm">
-                      (wpłata: {req.payment_amount} PLN - 1 PLN prowizji)
-                    </span>
-                    <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-semibold">
-                      Nagroda: {req.reward_points} pkt
-                    </span>
-                    <a
-                      href={req.task_link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200"
-                    >
-                      Link →
-                    </a>
-                  </div>
-                  
-                  <p className="text-sm text-gray-500 mb-3">
-                    Szukaj przelewu z komentarzem: <span className="font-mono bg-gray-100 px-2 py-1 rounded">@{req.user_nickname}</span>
-                  </p>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => handleConfirm(task.task_id)} className="px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold border-2 border-black">
+                    {t("admin.confirmPayment")}
+                  </button>
+                  <button onClick={() => handleReject(task.task_id)} className="px-4 py-2 bg-red-100 text-red-700 rounded-xl font-semibold border-2 border-black">
+                    {t("admin.cancelPayment")}
+                  </button>
                 </div>
               </div>
-              
-              {req.status === "pending" && (
-                <div className="flex flex-col sm:flex-row gap-2 mt-4 pt-4 border-t border-gray-200">
-                  <button
-                    onClick={() => handleReview(req.request_id, "approved")}
-                    className="flex-1 py-2 bg-green-100 text-green-700 rounded-xl font-semibold hover:bg-green-200 flex items-center justify-center gap-2"
-                    data-testid={`approve-req-${req.request_id}`}
-                  >
-                    <Check className="w-5 h-5" />
-                    Zatwierdź (płatność ok)
-                  </button>
-                  <button
-                    onClick={() => handleReview(req.request_id, "rejected")}
-                    className="flex-1 py-2 bg-red-100 text-red-700 rounded-xl font-semibold hover:bg-red-200 flex items-center justify-center gap-2"
-                    data-testid={`reject-req-${req.request_id}`}
-                  >
-                    <X className="w-5 h-5" />
-                    Odrzuć
-                  </button>
-                </div>
-              )}
             </div>
           ))}
         </div>
       )}
+    </div>
+  );
+};
+
+const AdminSettings = () => {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [blikPhone, setBlikPhone] = useState("");
+  const [blikInstructions, setBlikInstructions] = useState("");
+  const [announcementEnabled, setAnnouncementEnabled] = useState(false);
+  const [announcementText, setAnnouncementText] = useState("");
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    axios.get(`${API}/settings`)
+      .then((res) => {
+        setBlikPhone(res.data.blik_phone || "");
+        setBlikInstructions(res.data.blik_instructions || "");
+        setAnnouncementEnabled(!!res.data.announcement_enabled);
+        setAnnouncementText(res.data.announcement_text || "");
+        setMaintenanceMode(!!res.data.maintenance_mode);
+        setMaintenanceMessage(res.data.maintenance_message || "");
+      })
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    try {
+      await axios.put(`${API}/admin/settings`, {
+        blik_phone: blikPhone,
+        blik_instructions: blikInstructions,
+        announcement_enabled: announcementEnabled,
+        announcement_text: announcementText,
+      });
+      if (user?.role === "owner") {
+        await axios.put(`${API}/admin/maintenance`, {
+          maintenance_mode: maintenanceMode,
+          maintenance_message: maintenanceMessage,
+        });
+      }
+      toast.success(t("common.success"));
+    } catch (error) {
+      toast.error(t("common.error"));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div data-testid="admin-settings">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.settings")}</h1>
+      <form onSubmit={handleSave} className="card-kawaii p-6 bg-white space-y-4 max-w-xl">
+        <div>
+          <label className="block text-sm font-medium mb-2">{t("admin.blikPhone")}</label>
+          <input value={blikPhone} onChange={(e) => setBlikPhone(e.target.value)} className="w-full input-kawaii" data-testid="blik-phone-input" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium mb-2">{t("admin.blikInstructions")}</label>
+          <textarea value={blikInstructions} onChange={(e) => setBlikInstructions(e.target.value)} className="w-full input-kawaii min-h-[100px] py-3" />
+        </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={announcementEnabled} onChange={(e) => setAnnouncementEnabled(e.target.checked)} />
+          Announcement enabled
+        </label>
+        <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder="Announcement text" />
+        {user?.role === "owner" && (
+          <>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={maintenanceMode} onChange={(e) => setMaintenanceMode(e.target.checked)} />
+              Maintenance mode
+            </label>
+            <input value={maintenanceMessage} onChange={(e) => setMaintenanceMessage(e.target.value)} className="w-full input-kawaii" placeholder="Maintenance message" />
+          </>
+        )}
+        <button type="submit" className="px-6 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold">
+          {t("admin.saveSettings")}
+        </button>
+      </form>
     </div>
   );
 };
@@ -949,6 +1123,7 @@ const AdminWithdrawals = () => {
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-3 mb-1">
                     <span className="text-2xl font-bold font-[Fredoka]">{wd.amount} PLN</span>
+                    <span className="text-sm text-gray-600">fee {wd.fee ?? 1} zł • net {wd.net_amount ?? (wd.amount - 1)} zł</span>
                     <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${wd.status}`}>
                       {t(`withdrawals.status.${wd.status}`)}
                     </span>
@@ -987,19 +1162,168 @@ const AdminWithdrawals = () => {
   );
 };
 
+const AdminReports = () => {
+  const [rows, setRows] = useState([]);
+  const load = () => axios.get(`${API}/admin/link-reports`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-reports">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Broken link reports</h1>
+      <div className="space-y-3">
+        {rows.map((row) => (
+          <div key={row.task_id} className="card-kawaii p-4 bg-white">
+            <p className="font-bold">{row.task_title} • {row.report_count}</p>
+            <p className="text-sm text-gray-600">{(row.reasons || []).join("; ")}</p>
+            <button
+              className="mt-2 px-3 py-2 border-2 border-black rounded-xl"
+              onClick={async () => { await axios.put(`${API}/admin/tasks/${row.task_id}/pause`); load(); }}
+            >
+              {row.is_active ? "Pause" : "Resume"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const AdminSupport = () => {
+  const [tickets, setTickets] = useState([]);
+  const [reply, setReply] = useState({});
+  const load = () => axios.get(`${API}/admin/support/tickets`).then((res) => setTickets(res.data)).catch(() => setTickets([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-support">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Support tickets</h1>
+      {tickets.map((ticket) => (
+        <div key={ticket.ticket_id} className="card-kawaii p-4 bg-white mb-3">
+          <p className="font-bold">{ticket.subject} • {ticket.user_email}</p>
+          {(ticket.messages || []).map((msg, i) => <p key={i} className="text-sm">{msg.from}: {msg.text}</p>)}
+          <div className="flex gap-2 mt-2">
+            <input className="flex-1 input-kawaii" value={reply[ticket.ticket_id] || ""} onChange={(e) => setReply({ ...reply, [ticket.ticket_id]: e.target.value })} />
+            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.post(`${API}/support/tickets/${ticket.ticket_id}/reply`, { message: reply[ticket.ticket_id] || "" }); load(); }}>Reply</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminTransactions = () => {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { axios.get(`${API}/admin/transactions`).then((res) => setRows(res.data)).catch(() => setRows([])); }, []);
+  return (
+    <div data-testid="admin-transactions">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Transactions</h1>
+      {rows.map((row) => (
+        <div key={row.transaction_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
+          {row.user_id} • {row.type} • {row.amount} • {row.description}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminPromos = () => {
+  const [rows, setRows] = useState([]);
+  const [form, setForm] = useState({ code: "", reward_amount: "2", max_uses: "100", expires_at: "" });
+  const load = () => axios.get(`${API}/admin/promo-codes`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-promos">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Promo codes</h1>
+      <form className="card-kawaii p-4 bg-white mb-4 grid sm:grid-cols-2 gap-2" onSubmit={async (e) => {
+        e.preventDefault();
+        await axios.post(`${API}/admin/promo-codes`, {
+          code: form.code,
+          reward_amount: parseFloat(form.reward_amount),
+          max_uses: parseInt(form.max_uses, 10),
+          expires_at: form.expires_at || null,
+        });
+        load();
+      }}>
+        <input className="input-kawaii" placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input className="input-kawaii" placeholder="Reward" value={form.reward_amount} onChange={(e) => setForm({ ...form, reward_amount: e.target.value })} />
+        <input className="input-kawaii" placeholder="Max uses" value={form.max_uses} onChange={(e) => setForm({ ...form, max_uses: e.target.value })} />
+        <input className="input-kawaii" placeholder="Expiry ISO optional" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} />
+        <button className="px-4 py-2 border-2 border-black rounded-xl font-bold" type="submit">Create</button>
+      </form>
+      {rows.map((row) => (
+        <div key={row.code} className="card-kawaii p-3 bg-white mb-2 flex justify-between gap-2">
+          <span>{row.code} • +{row.reward_amount} zł • {row.uses}/{row.max_uses} • {row.active ? "active" : "off"}</span>
+          <div className="flex gap-2">
+            <button onClick={async () => { await axios.put(`${API}/admin/promo-codes/${row.code}`, { active: !row.active }); load(); }}>Toggle</button>
+            <button onClick={async () => { await axios.delete(`${API}/admin/promo-codes/${row.code}`); load(); }}>Delete</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminBlacklist = () => {
+  const [rows, setRows] = useState([]);
+  const [pattern, setPattern] = useState("");
+  const load = () => axios.get(`${API}/admin/blacklist`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-blacklist">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">URL blacklist</h1>
+      <form className="flex gap-2 mb-4" onSubmit={async (e) => { e.preventDefault(); await axios.post(`${API}/admin/blacklist`, { pattern }); setPattern(""); load(); }}>
+        <input className="input-kawaii flex-1" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="domain or pattern" />
+        <button className="px-4 py-2 border-2 border-black rounded-xl" type="submit">Add</button>
+      </form>
+      {rows.map((row) => (
+        <div key={row.entry_id} className="card-kawaii p-3 bg-white mb-2 flex justify-between">
+          <span>{row.pattern}</span>
+          <button onClick={async () => { await axios.delete(`${API}/admin/blacklist/${row.entry_id}`); load(); }}>Remove</button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminAudit = () => {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    axios.get(`${API}/admin/audit-logs`).then((res) => setRows(res.data)).catch(() => setError("Owner only"));
+  }, []);
+  return (
+    <div data-testid="admin-audit">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Audit log</h1>
+      {error && <p>{error}</p>}
+      {rows.map((row) => (
+        <div key={row.audit_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
+          {row.created_at} • {row.actor_email} • {row.action}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 // Main Admin Dashboard Component
 export default function AdminDashboard() {
+  const { user } = useAuth();
+  const manager = isManagerRole(user?.role);
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
       <AdminNav />
       <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8">
         <Routes>
-          <Route index element={<AdminOverview />} />
-          <Route path="task-requests" element={<AdminTaskRequests />} />
+          <Route index element={manager ? <AdminOverview /> : <AdminSubmissions />} />
+          <Route path="blik-payments" element={<AdminBlikPayments />} />
           <Route path="tasks" element={<AdminTasks />} />
           <Route path="submissions" element={<AdminSubmissions />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="withdrawals" element={<AdminWithdrawals />} />
+          <Route path="settings" element={<AdminSettings />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="support" element={<AdminSupport />} />
+          <Route path="transactions" element={<AdminTransactions />} />
+          <Route path="promos" element={<AdminPromos />} />
+          <Route path="blacklist" element={<AdminBlacklist />} />
+          <Route path="audit" element={<AdminAudit />} />
         </Routes>
       </main>
     </div>
