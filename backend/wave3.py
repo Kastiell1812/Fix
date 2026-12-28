@@ -180,6 +180,12 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
             "announcement_text": settings.get("announcement_text") or "",
             "maintenance_mode": bool(settings.get("maintenance_mode")),
             "maintenance_message": settings.get("maintenance_message") or "",
+            "enabled_platforms": settings.get("enabled_platforms") or [],
+            "show_mascot": bool(settings.get("show_mascot", True)),
+            "show_hero_art": bool(settings.get("show_hero_art", True)),
+            "social_links": settings.get("social_links") or [],
+            "show_socials_in_footer": bool(settings.get("show_socials_in_footer", True)),
+            "show_socials_in_profile_header": bool(settings.get("show_socials_in_profile_header", True)),
         }
 
     @api_router.get("/public/recent-payouts")

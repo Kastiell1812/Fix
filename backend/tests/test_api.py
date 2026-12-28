@@ -885,3 +885,67 @@ def test_manual_rank_style_crown_and_hybrid_leaderboard(client):
     audit = client.get("/api/admin/audit-logs", headers=owner_headers)
     assert audit.status_code == 200
     assert any(row["action"] == "rank_updated" for row in audit.json())
+
+
+def test_platform_visibility_and_social_links(client):
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    public = client.get("/api/settings/public")
+    assert public.status_code == 200
+    assert "youtube" in public.json()["enabled_platforms"]
+    assert public.json()["show_socials_in_footer"] is True
+    assert public.json()["social_links"]
+
+    updated = client.put("/api/admin/settings", json={
+        "enabled_platforms": ["youtube", "telegram"],
+        "show_mascot": False,
+        "show_hero_art": False,
+        "show_socials_in_footer": True,
+        "show_socials_in_profile_header": True,
+        "social_links": [
+            {
+                "id": "soc_yt",
+                "platform": "youtube",
+                "label": "YouTube",
+                "url": "https://youtube.com/@taskpay",
+                "enabled": True,
+                "show_in_footer": True,
+                "show_in_profile_header": False,
+            }
+        ],
+    }, headers=owner_headers)
+    assert updated.status_code == 200
+    assert updated.json()["enabled_platforms"] == ["youtube", "telegram"]
+    assert updated.json()["show_mascot"] is False
+    assert updated.json()["social_links"][0]["url"] == "https://youtube.com/@taskpay"
+
+    empty = client.put("/api/admin/settings", json={"enabled_platforms": []}, headers=owner_headers)
+    assert empty.status_code == 400
+
+    bad_url = client.put("/api/admin/settings", json={
+        "social_links": [{"platform": "instagram", "url": "instagram.com/x", "enabled": True}],
+    }, headers=owner_headers)
+    assert bad_url.status_code == 400
+
+    user_res, _ = register_user(client, "plat")
+    headers = auth_header(user_res.json()["session_token"])
+    blocked = client.post("/api/my-tasks", json={
+        "platform": "instagram",
+        "action_type": "like",
+        "task_link": "https://instagram.com/p/abc",
+        "description": "Like this",
+        "quantity": 1,
+        "price_per_completion": 2,
+        "payment_method": "points",
+    }, headers=headers)
+    assert blocked.status_code == 400
+
+    public_after = client.get("/api/public/config")
+    assert public_after.json()["enabled_platforms"] == ["youtube", "telegram"]
+    assert public_after.json()["social_links"][0]["platform"] == "youtube"
+
+    client.put("/api/admin/settings", json={
+        "enabled_platforms": ["youtube", "telegram", "instagram", "tiktok", "facebook", "znanylekarz", "google_maps"],
+        "show_mascot": True,
+        "show_hero_art": True,
+    }, headers=owner_headers)

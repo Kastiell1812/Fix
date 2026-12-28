@@ -11,7 +11,7 @@ import { Toaster, toast } from "sonner";
 import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, ChevronDown, Star, Sparkles, Plus, Phone, Facebook,
+  ChevronRight, ChevronDown, Star, Sparkles, Plus, Facebook,
   Trophy, ScrollText, LifeBuoy
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -33,6 +33,8 @@ import FaqPage from "./pages/FaqPage";
 import AnimeMascot from "./components/AnimeMascot";
 import { apiErrorMessage } from "./apiError";
 import { emitCoinDrop } from "./coinDrop";
+import usePublicConfig, { enabledPlatforms } from "./usePublicConfig";
+import SocialLinks from "./components/SocialLinks";
 
 export { useAuth };
 
@@ -368,6 +370,7 @@ const Navigation = () => {
 
 const AppFooter = () => {
   const { t } = useTranslation();
+  const config = usePublicConfig();
   return (
     <footer className="bg-white border-t-2 border-black mt-auto">
       <div className="max-w-7xl mx-auto px-4 py-8">
@@ -386,35 +389,7 @@ const AppFooter = () => {
 
           <div>
             <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
-            <div className="space-y-3">
-              <a
-                href="https://instagram.com/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
-              >
-                <Instagram className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://t.me/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
-              >
-                <Send className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://wa.me/48507771305"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
-              >
-                <Phone className="w-5 h-5" />
-                <span>+48 507 771 305</span>
-              </a>
-            </div>
+            <SocialLinks config={config} placement="footer" />
           </div>
 
           <div>
@@ -512,6 +487,8 @@ const LandingStats = () => {
 const LandingPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
@@ -570,6 +547,7 @@ const LandingPage = () => {
               </div>
             </motion.div>
 
+            {config.show_hero_art !== false && (
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -592,6 +570,7 @@ const LandingPage = () => {
                 <Instagram className="w-6 h-6 sm:w-8 sm:h-8 text-pink-500" />
               </div>
             </motion.div>
+            )}
           </div>
         </div>
       </section>
@@ -636,15 +615,18 @@ const LandingPage = () => {
           <p className="text-gray-500 mb-8">{t("landing.platforms")}</p>
           <div className="flex flex-wrap justify-center gap-6">
             {[
-              { icon: Youtube, color: "text-red-500", bg: "bg-red-100" },
-              { icon: Music2, color: "text-black", bg: "bg-gray-100" },
-              { icon: Instagram, color: "text-pink-500", bg: "bg-pink-100" },
-              { icon: Send, color: "text-blue-500", bg: "bg-blue-100" },
-              { icon: MapPin, color: "text-green-500", bg: "bg-green-100" },
-            ].map((platform, i) => (
+              { id: "youtube", icon: Youtube, color: "text-red-500", bg: "bg-red-100" },
+              { id: "tiktok", icon: Music2, color: "text-black", bg: "bg-gray-100" },
+              { id: "instagram", icon: Instagram, color: "text-pink-500", bg: "bg-pink-100" },
+              { id: "telegram", icon: Send, color: "text-blue-500", bg: "bg-blue-100" },
+              { id: "facebook", icon: Facebook, color: "text-blue-700", bg: "bg-blue-100" },
+              { id: "znanylekarz", icon: Star, color: "text-amber-600", bg: "bg-amber-100" },
+              { id: "google_maps", icon: MapPin, color: "text-green-500", bg: "bg-green-100" },
+            ].filter((platform) => visiblePlatforms.includes(platform.id)).map((platform) => (
               <div
-                key={i}
+                key={platform.id}
                 className={`w-16 h-16 ${platform.bg} rounded-2xl border-2 border-black flex items-center justify-center`}
+                data-testid={`landing-platform-${platform.id}`}
               >
                 <platform.icon className={`w-8 h-8 ${platform.color}`} />
               </div>
@@ -673,35 +655,7 @@ const LandingPage = () => {
             {/* Contact */}
             <div>
               <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
-              <div className="space-y-3">
-                <a
-                  href="https://instagram.com/stroibat_channel"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
-                >
-                  <Instagram className="w-5 h-5" />
-                  <span>@stroibat_channel</span>
-                </a>
-                <a
-                  href="https://t.me/stroibat_channel"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
-                >
-                  <Send className="w-5 h-5" />
-                  <span>@stroibat_channel</span>
-                </a>
-                <a
-                  href="https://wa.me/48507771305"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
-                >
-                  <Phone className="w-5 h-5" />
-                  <span>+48 507 771 305</span>
-                </a>
-              </div>
+              <SocialLinks config={config} placement="footer" />
             </div>
 
             {/* Payment */}
@@ -1224,6 +1178,8 @@ const TasksPage = () => {
   const [sort, setSort] = useState("newest");
   const [query, setQuery] = useState("");
   const [showHidden, setShowHidden] = useState(false);
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   const loadTasks = useCallback(() => {
     axios.get(`${API}/tasks${showHidden ? "?include_hidden=true" : ""}`)
@@ -1266,7 +1222,7 @@ const TasksPage = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap gap-2 mb-8">
-          {["all", ...PLATFORMS].map(platform => (
+          {["all", ...visiblePlatforms].map(platform => (
             <button
               key={platform}
               onClick={() => setFilter(platform)}
@@ -1713,6 +1669,7 @@ const WithdrawalsPage = () => {
 const ProfilePage = () => {
   const { t } = useTranslation();
   const { user, setUser } = useAuth();
+  const profileConfig = usePublicConfig();
   const [formData, setFormData] = useState({
     name: user?.name || "",
     nickname: user?.nickname || "",
@@ -1761,7 +1718,10 @@ const ProfilePage = () => {
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("profile.title")}</h1>
         <div className="flex items-center gap-3 mb-4">
           <Avatar user={user} size={64} />
-          <DisplayName user={user} name={user?.nickname} showRole />
+          <div>
+            <DisplayName user={user} name={user?.nickname} showRole />
+            <SocialLinks config={profileConfig} placement="profile" className="mt-2" />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2 mb-4">
           {(user?.achievements || []).map((badge) => (
@@ -1956,6 +1916,8 @@ const AddTaskPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [paymentInfo, setPaymentInfo] = useState(null);
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   const quantityValue = formData.quantity === "" ? 0 : parseInt(formData.quantity, 10) || 0;
   const priceValue = formData.price_per_completion === "" ? 0 : parseInt(formData.price_per_completion, 10) || 0;
@@ -1975,6 +1937,22 @@ const AddTaskPage = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    if (visiblePlatforms.length && !visiblePlatforms.includes(formData.platform)) {
+      const next = visiblePlatforms[0];
+      const actions = {
+        youtube: ["like", "comment", "subscribe"],
+        telegram: ["subscribe", "like", "comment"],
+        instagram: ["subscribe", "like", "comment"],
+        tiktok: ["subscribe", "like", "comment"],
+        facebook: ["subscribe", "like", "comment"],
+        znanylekarz: ["review"],
+        google_maps: ["review"],
+      };
+      setFormData((current) => ({ ...current, platform: next, action_type: (actions[next] || ["like"])[0] }));
+    }
+  }, [visiblePlatforms, formData.platform]);
 
   const updatePlatform = (platform) => {
     const actions = {
@@ -2046,7 +2024,7 @@ const AddTaskPage = () => {
                   className="w-full input-kawaii"
                   data-testid="add-task-platform"
                 >
-                  {["youtube", "telegram", "instagram", "tiktok", "facebook", "znanylekarz", "google_maps"].map((platform) => (
+                  {visiblePlatforms.map((platform) => (
                     <option key={platform} value={platform}>{t(`tasks.platforms.${platform}`)}</option>
                   ))}
                 </select>

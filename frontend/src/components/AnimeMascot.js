@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth";
 import { subscribeCoinDrop } from "../coinDrop";
+import usePublicConfig from "../usePublicConfig";
 
 const STORAGE_KEY = "taskpay_mascot_hidden";
 const PHRASES = ["hello", "bonus", "tasks"];
@@ -50,6 +51,7 @@ export default function AnimeMascot() {
   const { t } = useTranslation();
   const auth = useAuth();
   const user = auth?.user;
+  const config = usePublicConfig();
   const [hidden, setHidden] = useState(() => localStorage.getItem(STORAGE_KEY) === "1");
   const [x, setX] = useState(16);
   const [dir, setDir] = useState(1);
@@ -173,7 +175,7 @@ export default function AnimeMascot() {
     setTimeout(() => setSpeech(""), 3200);
   };
 
-  if (menuOpen) {
+  if (menuOpen || config.show_mascot === false) {
     return null;
   }
 

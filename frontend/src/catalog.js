@@ -10,6 +10,16 @@ export const PLATFORM_ACTIONS = {
 
 export const PLATFORMS = Object.keys(PLATFORM_ACTIONS);
 
+export const PLATFORM_LABELS = {
+  youtube: "YouTube",
+  telegram: "Telegram",
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  facebook: "Facebook",
+  znanylekarz: "ZnanyLekarz",
+  google_maps: "Google Maps",
+};
+
 export const STAFF_ROLES = ["tester", "influencer", "admin", "owner"];
 export const MANAGER_ROLES = ["admin", "owner"];
 export const REVIEW_ROLES = ["admin", "owner"];

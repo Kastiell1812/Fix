@@ -349,6 +349,12 @@ class SiteSettingsUpdate(BaseModel):
     announcement_text: Optional[str] = None
     maintenance_mode: Optional[bool] = None
     maintenance_message: Optional[str] = None
+    enabled_platforms: Optional[list[str]] = None
+    show_mascot: Optional[bool] = None
+    show_hero_art: Optional[bool] = None
+    social_links: Optional[list[dict]] = None
+    show_socials_in_footer: Optional[bool] = None
+    show_socials_in_profile_header: Optional[bool] = None
 
 
 # ===================== AUTH HELPERS =====================
@@ -478,6 +484,28 @@ PLATFORM_ACTIONS = {
     "znanylekarz": {"review"},
     "google_maps": {"review"},
 }
+DEFAULT_ENABLED_PLATFORMS = list(PLATFORM_ACTIONS.keys())
+SOCIAL_PLATFORMS = {"telegram", "instagram", "tiktok", "youtube", "facebook", "x", "website"}
+DEFAULT_SOCIAL_LINKS = [
+    {
+        "id": "soc_instagram",
+        "platform": "instagram",
+        "label": "Instagram",
+        "url": "https://instagram.com/stroibat_channel",
+        "enabled": True,
+        "show_in_footer": True,
+        "show_in_profile_header": True,
+    },
+    {
+        "id": "soc_telegram",
+        "platform": "telegram",
+        "label": "Telegram",
+        "url": "https://t.me/stroibat_channel",
+        "enabled": True,
+        "show_in_footer": True,
+        "show_in_profile_header": True,
+    },
+]
 MIN_PAYOUT_POINTS = 20
 REFERRAL_BONUS_POINTS = 2
 GOOGLE_MAPS_HOLD_HOURS = 48
@@ -501,6 +529,73 @@ def generate_referral_code() -> str:
 
 def generate_payment_comment() -> str:
     return f"TP-{uuid.uuid4().hex[:6].upper()}"
+
+
+def normalize_social_links(values) -> list[dict]:
+    if values is None:
+        return [dict(item) for item in DEFAULT_SOCIAL_LINKS]
+    cleaned = []
+    for raw in values:
+        if not isinstance(raw, dict):
+            continue
+        platform = str(raw.get("platform") or "").strip().lower()
+        url = str(raw.get("url") or "").strip()
+        if platform not in SOCIAL_PLATFORMS:
+            continue
+        if not (url.startswith("http://") or url.startswith("https://")):
+            continue
+        cleaned.append({
+            "id": str(raw.get("id") or f"soc_{uuid.uuid4().hex[:10]}"),
+            "platform": platform,
+            "label": str(raw.get("label") or platform).strip() or platform,
+            "url": url,
+            "enabled": bool(raw.get("enabled", True)),
+            "show_in_footer": bool(raw.get("show_in_footer", True)),
+            "show_in_profile_header": bool(raw.get("show_in_profile_header", True)),
+        })
+    return cleaned
+
+
+def validate_social_links_payload(values) -> list[dict]:
+    if not isinstance(values, list):
+        raise HTTPException(status_code=400, detail="Social links must be a list")
+    cleaned = []
+    for raw in values:
+        if not isinstance(raw, dict):
+            raise HTTPException(status_code=400, detail="Each social link must be an object")
+        platform = str(raw.get("platform") or "").strip().lower()
+        url = str(raw.get("url") or "").strip()
+        if platform not in SOCIAL_PLATFORMS:
+            raise HTTPException(status_code=400, detail="Unsupported social platform")
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise HTTPException(status_code=400, detail="Social link URL must start with http:// or https://")
+        cleaned.append({
+            "id": str(raw.get("id") or f"soc_{uuid.uuid4().hex[:10]}"),
+            "platform": platform,
+            "label": str(raw.get("label") or platform).strip() or platform,
+            "url": url,
+            "enabled": bool(raw.get("enabled", True)),
+            "show_in_footer": bool(raw.get("show_in_footer", True)),
+            "show_in_profile_header": bool(raw.get("show_in_profile_header", True)),
+        })
+    return cleaned
+
+
+def normalize_enabled_platforms(values) -> list[str]:
+    if not values:
+        return list(DEFAULT_ENABLED_PLATFORMS)
+    cleaned = []
+    for item in values:
+        key = str(item or "").strip().lower()
+        if key in PLATFORM_ACTIONS and key not in cleaned:
+            cleaned.append(key)
+    return cleaned or list(DEFAULT_ENABLED_PLATFORMS)
+
+
+async def assert_platform_enabled(platform: str) -> None:
+    settings = await get_site_settings()
+    if platform not in settings["enabled_platforms"]:
+        raise HTTPException(status_code=400, detail="This service is currently disabled")
 
 
 def normalize_platform_action(platform: str, action_type: Optional[str]) -> tuple[str, str]:
@@ -701,6 +796,7 @@ async def get_tasks(request: Request, include_hidden: bool = False):
         {"_id": 0},
     ).to_list(1000)
     hidden = set(user.get("hidden_task_ids") or [])
+    settings = await get_site_settings()
     visible = []
     for task in tasks:
         quantity = int(task.get("quantity") or 0)
@@ -708,6 +804,8 @@ async def get_tasks(request: Request, include_hidden: bool = False):
         if quantity and approved >= quantity:
             continue
         if not include_hidden and task["task_id"] in hidden:
+            continue
+        if task.get("platform") not in settings["enabled_platforms"]:
             continue
         task["hidden"] = task["task_id"] in hidden
         visible.append(task)
@@ -719,6 +817,9 @@ async def get_task(task_id: str, request: Request):
     await get_current_user(request)
     task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
     if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    settings = await get_site_settings()
+    if task.get("platform") not in settings["enabled_platforms"]:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
@@ -920,6 +1021,7 @@ async def admin_create_task(data: TaskCreate, request: Request):
     if blocked:
         raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    await assert_platform_enabled(platform)
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Price per completion must be at least 1")
     if data.quantity < 1:
@@ -1247,6 +1349,9 @@ async def create_task_request(data: TaskRequestCreate, request: Request):
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Minimalna nagroda to 1 punkt")
 
+    platform, _action = normalize_platform_action(data.platform, getattr(data, "action_type", None))
+    await assert_platform_enabled(platform)
+
     commission = 1
     net_amount = data.payment_amount - commission
 
@@ -1293,6 +1398,12 @@ async def get_site_settings() -> dict:
         "announcement_text": (stored or {}).get("announcement_text") or "",
         "maintenance_mode": bool((stored or {}).get("maintenance_mode")),
         "maintenance_message": (stored or {}).get("maintenance_message") or "",
+        "enabled_platforms": normalize_enabled_platforms((stored or {}).get("enabled_platforms")),
+        "show_mascot": True if stored is None or stored.get("show_mascot") is None else bool(stored.get("show_mascot")),
+        "show_hero_art": True if stored is None or stored.get("show_hero_art") is None else bool(stored.get("show_hero_art")),
+        "social_links": normalize_social_links(None if stored is None or "social_links" not in stored else stored.get("social_links")),
+        "show_socials_in_footer": True if stored is None or stored.get("show_socials_in_footer") is None else bool(stored.get("show_socials_in_footer")),
+        "show_socials_in_profile_header": True if stored is None or stored.get("show_socials_in_profile_header") is None else bool(stored.get("show_socials_in_profile_header")),
     }
 
 
@@ -1302,12 +1413,40 @@ async def public_settings(request: Request):
     return await get_site_settings()
 
 
+@api_router.get("/settings/public")
+async def public_settings_open():
+    settings = await get_site_settings()
+    return {
+        "enabled_platforms": settings["enabled_platforms"],
+        "show_mascot": settings["show_mascot"],
+        "show_hero_art": settings["show_hero_art"],
+        "social_links": settings["social_links"],
+        "show_socials_in_footer": settings["show_socials_in_footer"],
+        "show_socials_in_profile_header": settings["show_socials_in_profile_header"],
+        "announcement_enabled": settings["announcement_enabled"],
+        "announcement_text": settings["announcement_text"],
+        "maintenance_mode": settings["maintenance_mode"],
+        "maintenance_message": settings["maintenance_message"],
+    }
+
+
 @api_router.put("/admin/settings")
 async def update_settings(data: SiteSettingsUpdate, request: Request):
     actor = await get_admin_user(request)
     update = {k: v for k, v in data.model_dump().items() if v is not None}
     if ("maintenance_mode" in update or "maintenance_message" in update) and user_role(actor) != "owner":
         raise HTTPException(status_code=403, detail="Only the owner can change maintenance mode")
+    if "enabled_platforms" in update:
+        cleaned = []
+        for item in update["enabled_platforms"]:
+            key = str(item or "").strip().lower()
+            if key in PLATFORM_ACTIONS and key not in cleaned:
+                cleaned.append(key)
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="At least one platform must stay enabled")
+        update["enabled_platforms"] = cleaned
+    if "social_links" in update:
+        update["social_links"] = validate_social_links_payload(update["social_links"])
     await db.settings.update_one(
         {"key": "site"},
         {"$set": {"key": "site", **update}},
@@ -1324,6 +1463,7 @@ async def create_user_task(data: UserTaskCreate, request: Request):
     if blocked:
         raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    await assert_platform_enabled(platform)
     if data.quantity < 1:
         raise HTTPException(status_code=400, detail="Quantity must be at least 1")
     if data.price_per_completion < 1:

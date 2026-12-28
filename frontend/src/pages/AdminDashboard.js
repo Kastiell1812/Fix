@@ -11,7 +11,7 @@ import {
   FileText, Coins, Settings
 } from "lucide-react";
 import { useAuth } from "../auth";
-import { isManagerRole, canReviewSubmissions } from "../catalog";
+import { isManagerRole, canReviewSubmissions, PLATFORMS, PLATFORM_LABELS, PLATFORM_ACTIONS } from "../catalog";
 import ThemeToggle from "../components/ThemeToggle";
 import LanguageSelector from "../components/LanguageSelector";
 import DisplayName from "../components/DisplayName";
@@ -177,9 +177,19 @@ const AdminTasks = () => {
     quantity: "10",
     task_link: ""
   });
+  const [enabledPlatforms, setEnabledPlatforms] = useState(PLATFORMS);
 
   useEffect(() => {
     fetchTasks();
+    axios.get(`${API}/settings`).then((res) => {
+      const next = res.data.enabled_platforms?.length ? res.data.enabled_platforms : PLATFORMS;
+      setEnabledPlatforms(next);
+      setFormData((current) => ({
+        ...current,
+        platform: next.includes(current.platform) ? current.platform : next[0],
+        action_type: (PLATFORM_ACTIONS[next.includes(current.platform) ? current.platform : next[0]] || ["like"])[0],
+      }));
+    }).catch(() => {});
   }, []);
 
   const fetchTasks = () => {
@@ -353,13 +363,9 @@ const AdminTasks = () => {
                   className="w-full input-kawaii"
                   data-testid="task-platform-select"
                 >
-                  <option value="youtube">YouTube</option>
-                  <option value="tiktok">TikTok</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="telegram">Telegram</option>
-                  <option value="facebook">Facebook</option>
-                  <option value="znanylekarz">ZnanyLekarz</option>
-                  <option value="google_maps">Google Maps</option>
+                  {enabledPlatforms.map((platform) => (
+                    <option key={platform} value={platform}>{PLATFORM_LABELS[platform] || platform}</option>
+                  ))}
                 </select>
               </div>
               
@@ -1154,6 +1160,13 @@ const AdminSettings = () => {
   const [announcementText, setAnnouncementText] = useState("");
   const [maintenanceMode, setMaintenanceMode] = useState(false);
   const [maintenanceMessage, setMaintenanceMessage] = useState("");
+  const [enabledPlatforms, setEnabledPlatforms] = useState(PLATFORMS);
+  const [showMascot, setShowMascot] = useState(true);
+  const [showHeroArt, setShowHeroArt] = useState(true);
+  const [socialLinks, setSocialLinks] = useState([]);
+  const [showSocialsFooter, setShowSocialsFooter] = useState(true);
+  const [showSocialsProfile, setShowSocialsProfile] = useState(true);
+  const [newSocial, setNewSocial] = useState({ platform: "telegram", label: "", url: "" });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -1165,6 +1178,12 @@ const AdminSettings = () => {
         setAnnouncementText(res.data.announcement_text || "");
         setMaintenanceMode(!!res.data.maintenance_mode);
         setMaintenanceMessage(res.data.maintenance_message || "");
+        setEnabledPlatforms(res.data.enabled_platforms?.length ? res.data.enabled_platforms : PLATFORMS);
+        setShowMascot(res.data.show_mascot !== false);
+        setShowHeroArt(res.data.show_hero_art !== false);
+        setSocialLinks(res.data.social_links || []);
+        setShowSocialsFooter(res.data.show_socials_in_footer !== false);
+        setShowSocialsProfile(res.data.show_socials_in_profile_header !== false);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -1173,11 +1192,21 @@ const AdminSettings = () => {
   const handleSave = async (e) => {
     e.preventDefault();
     try {
+      if (!enabledPlatforms.length) {
+        toast.error(t("visibility.needOne"));
+        return;
+      }
       await axios.put(`${API}/admin/settings`, {
         blik_phone: blikPhone,
         blik_instructions: blikInstructions,
         announcement_enabled: announcementEnabled,
         announcement_text: announcementText,
+        enabled_platforms: enabledPlatforms,
+        show_mascot: showMascot,
+        show_hero_art: showHeroArt,
+        social_links: socialLinks,
+        show_socials_in_footer: showSocialsFooter,
+        show_socials_in_profile_header: showSocialsProfile,
       });
       if (user?.role === "owner") {
         await axios.put(`${API}/admin/maintenance`, {
@@ -1216,6 +1245,102 @@ const AdminSettings = () => {
           {t("admin.announcementEnabled")}
         </label>
         <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder={t("admin.announcementText")} />
+        <div className="border-t-2 border-black pt-4 space-y-3" data-testid="site-visibility">
+          <h2 className="font-bold font-[Fredoka]">{t("visibility.title")}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {PLATFORMS.map((platform) => (
+              <label key={platform} className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={enabledPlatforms.includes(platform)}
+                  onChange={(e) => {
+                    setEnabledPlatforms((current) => (
+                      e.target.checked ? [...current, platform] : current.filter((item) => item !== platform)
+                    ));
+                  }}
+                  data-testid={`visibility-${platform}`}
+                />
+                {t(`tasks.platforms.${platform}`)}
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={showMascot} onChange={(e) => setShowMascot(e.target.checked)} data-testid="visibility-mascot" />
+            {t("visibility.mascot")}
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={showHeroArt} onChange={(e) => setShowHeroArt(e.target.checked)} data-testid="visibility-hero" />
+            {t("visibility.hero")}
+          </label>
+        </div>
+        {user?.role === "owner" && (
+          <div className="border-t-2 border-black pt-4 space-y-3" data-testid="social-links-manager">
+            <h2 className="font-bold font-[Fredoka]">{t("socials.title")}</h2>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={showSocialsFooter} onChange={(e) => setShowSocialsFooter(e.target.checked)} />
+              {t("socials.showFooter")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={showSocialsProfile} onChange={(e) => setShowSocialsProfile(e.target.checked)} />
+              {t("socials.showProfile")}
+            </label>
+            {socialLinks.map((link, index) => (
+              <div key={link.id || index} className="border-2 border-black rounded-xl p-3 space-y-2">
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <select
+                    className="input-kawaii"
+                    value={link.platform}
+                    onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, platform: e.target.value } : row))}
+                  >
+                    {["telegram", "instagram", "tiktok", "youtube", "facebook", "x", "website"].map((platform) => (
+                      <option key={platform} value={platform}>{t(`socials.platforms.${platform}`)}</option>
+                    ))}
+                  </select>
+                  <input className="input-kawaii" value={link.label || ""} placeholder={t("socials.label")} onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, label: e.target.value } : row))} />
+                  <input className="input-kawaii" value={link.url || ""} placeholder="https://" onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, url: e.target.value } : row))} />
+                </div>
+                <div className="flex flex-wrap gap-3 text-sm">
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={link.enabled !== false} onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, enabled: e.target.checked } : row))} />{t("socials.active")}</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={link.show_in_footer !== false} onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, show_in_footer: e.target.checked } : row))} />{t("socials.footer")}</label>
+                  <label className="flex items-center gap-1"><input type="checkbox" checked={link.show_in_profile_header !== false} onChange={(e) => setSocialLinks((rows) => rows.map((row, i) => i === index ? { ...row, show_in_profile_header: e.target.checked } : row))} />{t("socials.profile")}</label>
+                  <button type="button" className="text-red-600 font-semibold" onClick={() => setSocialLinks((rows) => rows.filter((_, i) => i !== index))}>{t("socials.delete")}</button>
+                </div>
+              </div>
+            ))}
+            <div className="grid sm:grid-cols-3 gap-2">
+              <select className="input-kawaii" value={newSocial.platform} onChange={(e) => setNewSocial({ ...newSocial, platform: e.target.value })} data-testid="social-new-platform">
+                {["telegram", "instagram", "tiktok", "youtube", "facebook", "x", "website"].map((platform) => (
+                  <option key={platform} value={platform}>{t(`socials.platforms.${platform}`)}</option>
+                ))}
+              </select>
+              <input className="input-kawaii" value={newSocial.label} placeholder={t("socials.label")} onChange={(e) => setNewSocial({ ...newSocial, label: e.target.value })} />
+              <input className="input-kawaii" value={newSocial.url} placeholder="https://" onChange={(e) => setNewSocial({ ...newSocial, url: e.target.value })} data-testid="social-new-url" />
+            </div>
+            <button
+              type="button"
+              className="px-4 py-2 border-2 border-black rounded-xl font-semibold"
+              data-testid="social-add"
+              onClick={() => {
+                if (!/^https?:\/\//.test(newSocial.url.trim())) {
+                  toast.error(t("socials.invalidUrl"));
+                  return;
+                }
+                setSocialLinks((rows) => [...rows, {
+                  id: `soc_${Date.now()}`,
+                  platform: newSocial.platform,
+                  label: newSocial.label.trim() || t(`socials.platforms.${newSocial.platform}`),
+                  url: newSocial.url.trim(),
+                  enabled: true,
+                  show_in_footer: true,
+                  show_in_profile_header: true,
+                }]);
+                setNewSocial({ platform: "telegram", label: "", url: "" });
+              }}
+            >
+              {t("socials.add")}
+            </button>
+          </div>
+        )}
         {user?.role === "owner" && (
           <>
             <label className="flex items-center gap-2">
