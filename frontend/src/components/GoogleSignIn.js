@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 import { API, consumeAuthResponse } from "../api";
 import { useAuth } from "../auth";
 
 export default function GoogleSignIn({ acceptedTerms = true, referralCode = "" }) {
+  const { t } = useTranslation();
   const { setUser } = useAuth();
   const navigate = useNavigate();
   const [clientId, setClientId] = useState("");
@@ -29,7 +31,7 @@ export default function GoogleSignIn({ acceptedTerms = true, referralCode = "" }
         navigate("/dashboard");
       } catch (error) {
         const detail = error.response?.data?.detail;
-        toast.error(typeof detail === "string" ? detail : "Google sign-in failed");
+        toast.error(typeof detail === "string" ? detail : t("auth.googleFailed"));
       }
     };
 
@@ -56,7 +58,7 @@ export default function GoogleSignIn({ acceptedTerms = true, referralCode = "" }
     script.onload = render;
     document.body.appendChild(script);
     return undefined;
-  }, [clientId, acceptedTerms, referralCode, navigate, setUser]);
+  }, [clientId, acceptedTerms, referralCode, navigate, setUser, t]);
 
   if (!clientId) return null;
   return <div id="google-signin-btn" className="flex justify-center mt-4" data-testid="google-signin" />;

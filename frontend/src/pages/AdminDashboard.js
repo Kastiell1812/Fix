@@ -33,12 +33,12 @@ const AdminNav = () => {
         { to: "/admin/users", icon: Users, label: t("admin.users") },
         { to: "/admin/withdrawals", icon: Wallet, label: t("admin.withdrawals") },
         { to: "/admin/settings", icon: Settings, label: t("admin.settings") },
-        { to: "/admin/reports", icon: FileText, label: "Reports" },
-        { to: "/admin/support", icon: Users, label: "Support" },
-        { to: "/admin/transactions", icon: Coins, label: "Ledger" },
-        { to: "/admin/promos", icon: FileText, label: "Promos" },
-        { to: "/admin/blacklist", icon: FileText, label: "Blacklist" },
-        ...(user?.role === "owner" ? [{ to: "/admin/audit", icon: FileText, label: "Audit" }] : []),
+        { to: "/admin/reports", icon: FileText, label: t("admin.reports") },
+        { to: "/admin/support", icon: Users, label: t("admin.support") },
+        { to: "/admin/transactions", icon: Coins, label: t("admin.transactions") },
+        { to: "/admin/promos", icon: FileText, label: t("admin.promos") },
+        { to: "/admin/blacklist", icon: FileText, label: t("admin.blacklist") },
+        ...(user?.role === "owner" ? [{ to: "/admin/audit", icon: FileText, label: t("admin.audit") }] : []),
       ]
     : [
         { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
@@ -56,32 +56,32 @@ const AdminNav = () => {
           <div className="flex items-center gap-3 min-w-0">
             <Link to="/dashboard" className="flex items-center gap-2 text-gray-600 hover:text-black shrink-0">
               <ChevronLeft className="w-5 h-5" />
-              <span className="hidden sm:inline">Panel użytkownika</span>
+              <span className="hidden sm:inline whitespace-nowrap">{t("admin.userPanel")}</span>
             </Link>
             <div className="h-6 w-px bg-gray-300 hidden sm:block"></div>
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-red-100 rounded-lg border-2 border-black flex items-center justify-center">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-8 h-8 bg-red-100 rounded-lg border-2 border-black flex items-center justify-center shrink-0">
                 <Sparkles className="w-5 h-5 text-red-500" />
               </div>
-              <span className="font-bold font-[Fredoka]">Admin</span>
+              <span className="font-bold font-[Fredoka] truncate">{t("nav.admin")}</span>
             </div>
           </div>
 
           <button
             onClick={() => navigate("/dashboard")}
-            className="px-3 sm:px-4 py-2 bg-gray-100 border-2 border-black rounded-lg font-medium hover:bg-gray-200 transition-colors shrink-0"
+            className="px-3 sm:px-4 py-2 bg-gray-100 border-2 border-black rounded-lg font-medium hover:bg-gray-200 transition-colors shrink-0 whitespace-nowrap"
           >
-            Wyjdź
+            {t("admin.exit")}
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-1 pb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap gap-2 pb-3">
           {navItems.map(item => (
             <Link
               key={item.to}
               to={item.to}
               title={item.label}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg font-medium transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center lg:justify-start gap-2 px-3 py-2.5 rounded-xl font-medium transition-colors text-center ${
                 isActive(item.to, item.exact)
                   ? "bg-[hsl(var(--primary)/0.3)]"
                   : "bg-gray-100 hover:bg-gray-50"
@@ -89,7 +89,7 @@ const AdminNav = () => {
               data-testid={`admin-nav-${item.to.split("/").pop() || "dashboard"}`}
             >
               <item.icon className="w-4 h-4 shrink-0" />
-              <span className="text-sm">{item.label}</span>
+              <span className="text-sm leading-tight">{item.label}</span>
             </Link>
           ))}
         </div>
@@ -125,13 +125,14 @@ const AdminOverview = () => {
     { label: t("admin.stats.pendingSubmissions"), value: stats?.pending_submissions || 0, color: "accent", icon: Upload },
     { label: t("admin.stats.pendingWithdrawals"), value: stats?.pending_withdrawals || 0, color: "destructive", icon: Wallet },
     { label: t("admin.stats.pendingTaskRequests"), value: stats?.pending_task_requests || 0, color: "secondary", icon: FileText },
+    { label: t("admin.stats.pendingBlik"), value: stats?.pending_blik || 0, color: "accent", icon: Wallet },
   ];
 
   return (
     <div data-testid="admin-overview">
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.dashboard")}</h1>
       
-      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {statCards.map((stat, i) => (
           <motion.div
             key={i}
@@ -205,7 +206,7 @@ const AdminTasks = () => {
   };
 
   const handleDelete = async (taskId) => {
-    if (!window.confirm("Czy na pewno chcesz usunąć to zadanie?")) return;
+    if (!window.confirm(t("admin.confirmDeleteTask"))) return;
     try {
       await axios.delete(`${API}/admin/tasks/${taskId}`);
       toast.success(t("common.success"));
@@ -279,7 +280,7 @@ const AdminTasks = () => {
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`px-3 py-1 rounded-full text-sm ${task.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
-                  {task.is_active ? "Aktywne" : "Nieaktywne"}
+                  {task.is_active ? t("admin.active") : t("admin.inactive")}
                 </span>
                 <button
                   onClick={() => openEditModal(task)}
@@ -315,7 +316,7 @@ const AdminTasks = () => {
             
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">Tytuł</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.title")}</label>
                 <input
                   type="text"
                   value={formData.title}
@@ -327,7 +328,7 @@ const AdminTasks = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">Opis</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.description")}</label>
                 <textarea
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
@@ -338,7 +339,7 @@ const AdminTasks = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">Platforma</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.platform")}</label>
                 <select
                   value={formData.platform}
                   onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
@@ -356,7 +357,7 @@ const AdminTasks = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">Nagroda (punkty)</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.rewardPoints")}</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -369,12 +370,13 @@ const AdminTasks = () => {
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">Link do zadania</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.taskLink")}</label>
                 <input
                   type="url"
                   value={formData.task_link}
                   onChange={(e) => setFormData({ ...formData, task_link: e.target.value })}
                   className="w-full input-kawaii"
+                  placeholder="https://..."
                   required
                   data-testid="task-link-input"
                 />
@@ -466,13 +468,13 @@ const AdminSubmissions = () => {
             }`}
             data-testid={`filter-${status || "all"}`}
           >
-            {status === "" ? "Wszystkie" : t(`tasks.status.${status}`)}
+            {status === "" ? t("admin.all") : t(`tasks.status.${status}`)}
           </button>
         ))}
       </div>
 
       {submissions.length === 0 ? (
-        <p className="text-gray-500">Brak zgłoszeń</p>
+        <p className="text-gray-500">{t("admin.noSubmissions")}</p>
       ) : (
         <div className="space-y-4">
           {submissions.map(sub => (
@@ -567,14 +569,17 @@ const AdminUsers = () => {
     fetchUsers();
   }, [fetchUsers]);
 
+  const isSelf = (target) => Boolean(currentUser && target.user_id === currentUser.user_id);
+
   const canManage = (target) => {
-    if (!currentUser || target.user_id === currentUser.user_id) return false;
+    if (!currentUser || isSelf(target)) return false;
     if (currentUser.role === "owner") return true;
     if (currentUser.role !== "admin") return false;
     return ["user", "tester", "influencer"].includes(target.role);
   };
 
   const handleRoleChange = async (userId, role) => {
+    if (currentUser && userId === currentUser.user_id) return;
     try {
       await axios.put(`${API}/admin/users/${userId}/role`, { role });
       toast.success(t("common.success"));
@@ -586,6 +591,7 @@ const AdminUsers = () => {
   };
 
   const handleDeleteUser = async (userId) => {
+    if (currentUser && userId === currentUser.user_id) return;
     if (!window.confirm(t("admin.deleteUser"))) return;
     try {
       await axios.delete(`${API}/admin/users/${userId}`);
@@ -605,13 +611,14 @@ const AdminUsers = () => {
   };
 
   const handleBlockUser = async (userId) => {
+    if (currentUser && userId === currentUser.user_id) return;
     try {
       await axios.put(`${API}/admin/users/${userId}/block`);
-      toast.success("Status użytkownika zmieniony");
+      toast.success(t("admin.userStatusChanged"));
       fetchUsers();
     } catch (error) {
       const errorMsg = error.response?.data?.detail;
-      toast.error(typeof errorMsg === 'string' ? errorMsg : "Wystąpił błąd");
+      toast.error(typeof errorMsg === 'string' ? errorMsg : t("common.error"));
     }
   };
 
@@ -624,11 +631,11 @@ const AdminUsers = () => {
         points: parseInt(pointsAmount),
         note: pointsNote
       });
-      toast.success("Punkty zaktualizowane!");
+      toast.success(t("admin.pointsUpdated"));
       setShowModal(false);
       fetchUsers();
     } catch (error) {
-      toast.error("Wystąpił błąd");
+      toast.error(t("common.error"));
     }
   };
 
@@ -642,9 +649,9 @@ const AdminUsers = () => {
 
   return (
     <div data-testid="admin-users">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 mb-6">
         <h1 className="text-3xl font-bold font-[Fredoka]">{t("admin.users")}</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
             className="px-3 py-2 border-2 border-black rounded-xl"
@@ -658,10 +665,10 @@ const AdminUsers = () => {
               link.click();
             }}
           >
-            Export JSON
+            {t("admin.exportJson")}
           </button>
           <label className="px-3 py-2 border-2 border-black rounded-xl cursor-pointer">
-            Import JSON
+            {t("admin.importJson")}
             <input
               type="file"
               accept="application/json"
@@ -672,7 +679,7 @@ const AdminUsers = () => {
                 const parsed = JSON.parse(await file.text());
                 const users = Array.isArray(parsed) ? parsed : parsed.users;
                 const res = await axios.post(`${API}/admin/import-users`, { users });
-                toast.success(`created ${res.data.created} / updated ${res.data.updated} / skipped ${res.data.skipped}`);
+                toast.success(t("admin.importResult", { created: res.data.created, updated: res.data.updated, skipped: res.data.skipped }));
                 fetchUsers();
               }}
             />
@@ -682,21 +689,21 @@ const AdminUsers = () => {
           <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} data-testid="duplicates-only" />
           {t("admin.duplicatesOnly")}
         </label>
-        <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} className="input-kawaii" placeholder="Search users" data-testid="admin-user-search" />
+        <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} className="input-kawaii w-full sm:w-auto" placeholder={t("admin.searchUsers")} data-testid="admin-user-search" />
       </div>
 
-      <div className="card-kawaii overflow-hidden bg-white">
+      <div className="hidden md:block card-kawaii overflow-hidden bg-white">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50 border-b-2 border-black">
               <tr>
-                <th className="px-4 py-3 text-left font-semibold">Email</th>
-                <th className="px-4 py-3 text-left font-semibold">{t("admin.changeRole")}</th>
-                <th className="px-4 py-3 text-left font-semibold">{t("dashboard.balance")}</th>
-                <th className="px-4 py-3 text-left font-semibold">{t("admin.registrationIp")}</th>
-                <th className="px-4 py-3 text-left font-semibold">{t("admin.lastIp")}</th>
-                <th className="px-4 py-3 text-left font-semibold">Status</th>
-                <th className="px-4 py-3 text-left font-semibold">Akcje</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.email")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.changeRole")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("dashboard.balance")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.registrationIp")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.lastIp")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.status")}</th>
+                <th className="px-4 py-3 text-left font-semibold whitespace-nowrap">{t("admin.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -725,7 +732,7 @@ const AdminUsers = () => {
                   <td className="px-4 py-3">
                     {user.is_blocked ? (
                       <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold">
-                        ZABLOKOWANY
+                        {t("admin.blocked")}
                       </span>
                     ) : (
                       <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-semibold">
@@ -735,19 +742,24 @@ const AdminUsers = () => {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-2">
+                      {isSelf(user) && (
+                        <span className="inline-flex items-center px-3 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-lg font-semibold text-sm" data-testid={`self-badge-${user.user_id}`}>
+                          {t("admin.thatsYou")}
+                        </span>
+                      )}
                       <button
                         onClick={() => openPointsModal(user)}
                         className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 border-2 border-black rounded-lg font-semibold text-sm hover:bg-gray-200 whitespace-nowrap"
                         data-testid={`actions-${user.user_id}`}
                       >
                         <Coins className="w-4 h-4" />
-                        Punkty
+                        {t("admin.points")}
                       </button>
                       {canManage(user) && (
                         <select
                           value={user.role}
                           onChange={(e) => handleRoleChange(user.user_id, e.target.value)}
-                          className="px-2 py-2 border-2 border-black rounded-lg text-sm"
+                          className="px-2 py-2 border-2 border-black rounded-lg text-sm bg-white"
                           data-testid={`role-${user.user_id}`}
                         >
                           {(currentUser?.role === "owner"
@@ -770,12 +782,12 @@ const AdminUsers = () => {
                           {user.is_blocked ? (
                             <>
                               <Check className="w-4 h-4" />
-                              Odblokuj
+                              {t("admin.unblock")}
                             </>
                           ) : (
                             <>
                               <X className="w-4 h-4" />
-                              Zablokuj
+                              {t("admin.block")}
                             </>
                           )}
                         </button>
@@ -792,7 +804,7 @@ const AdminUsers = () => {
                           }}
                           className="px-3 py-2 border-2 border-black rounded-lg text-sm font-semibold"
                         >
-                          Reset password
+                          {t("admin.resetPassword")}
                         </button>
                       )}
                       {canManage(user) && (
@@ -812,12 +824,104 @@ const AdminUsers = () => {
         </div>
       </div>
 
+      <div className="md:hidden space-y-3">
+        {users.filter((user) => {
+          const hay = `${user.email} ${user.name} ${user.nickname} ${user.registration_ip || ""} ${user.last_ip || ""}`.toLowerCase();
+          return hay.includes(userQuery.toLowerCase());
+        }).map((user) => (
+          <div key={user.user_id} className={`card-kawaii p-4 bg-white ${user.is_blocked ? "bg-red-50" : ""}`} data-testid={`admin-user-card-${user.user_id}`}>
+            <div className="flex items-start justify-between gap-3 mb-3">
+              <div className="min-w-0">
+                <p className="font-semibold break-all">{user.email}</p>
+                <p className="text-xs text-gray-500">@{user.nickname}</p>
+              </div>
+              <span className="inline-flex whitespace-nowrap px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold text-sm">
+                {user.points} pkt
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {isSelf(user) && (
+                <span className="px-2 py-1 bg-[hsl(var(--secondary))] border-2 border-black rounded text-xs font-semibold" data-testid={`self-badge-card-${user.user_id}`}>
+                  {t("admin.thatsYou")}
+                </span>
+              )}
+              {user.is_blocked ? (
+                <span className="px-2 py-1 bg-red-100 text-red-700 rounded text-xs font-semibold">{t("admin.blocked")}</span>
+              ) : (
+                <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-semibold">{t(`roles.${user.role || "user"}`)}</span>
+              )}
+              {user.duplicate_ip && (
+                <span className="px-2 py-0.5 bg-orange-100 text-orange-700 rounded text-xs font-semibold">{t("admin.duplicateIp")}</span>
+              )}
+            </div>
+            <p className="text-xs font-mono text-gray-500 mb-1">{t("admin.registrationIp")}: {user.registration_ip || user.ip_address || "-"}</p>
+            <p className="text-xs font-mono text-gray-500 mb-3">{t("admin.lastIp")}: {user.last_ip || "-"}</p>
+            <div className="grid grid-cols-1 gap-2">
+              <button
+                onClick={() => openPointsModal(user)}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 bg-gray-100 border-2 border-black rounded-lg font-semibold text-sm"
+              >
+                <Coins className="w-4 h-4" />
+                {t("admin.points")}
+              </button>
+              {canManage(user) && (
+                <select
+                  value={user.role}
+                  onChange={(e) => handleRoleChange(user.user_id, e.target.value)}
+                  className="w-full px-2 py-2 border-2 border-black rounded-lg text-sm bg-white"
+                >
+                  {(currentUser?.role === "owner"
+                    ? ["user", "tester", "influencer", "admin", "owner"]
+                    : ["user", "tester", "influencer", "admin"]
+                  ).map((role) => (
+                    <option key={role} value={role}>{t(`roles.${role}`)}</option>
+                  ))}
+                </select>
+              )}
+              {canManage(user) && (
+                <button
+                  onClick={() => handleBlockUser(user.user_id)}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 border-2 border-black rounded-lg font-semibold text-sm ${
+                    user.is_blocked ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+                  }`}
+                >
+                  {user.is_blocked ? t("admin.unblock") : t("admin.block")}
+                </button>
+              )}
+              {canManage(user) && (
+                <button
+                  onClick={async () => {
+                    try {
+                      const res = await axios.post(`${API}/admin/users/${user.user_id}/reset-password`);
+                      setTempPassword(res.data.temporary_password);
+                    } catch (error) {
+                      toast.error(error.response?.data?.detail || t("common.error"));
+                    }
+                  }}
+                  className="w-full px-3 py-2 border-2 border-black rounded-lg text-sm font-semibold"
+                >
+                  {t("admin.resetPassword")}
+                </button>
+              )}
+              {canManage(user) && (
+                <button
+                  onClick={() => handleDeleteUser(user.user_id)}
+                  className="w-full px-3 py-2 bg-red-100 text-red-700 border-2 border-black rounded-lg font-semibold text-sm"
+                >
+                  {t("admin.deleteUser")}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
       {tempPassword && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="card-kawaii p-6 bg-white max-w-md w-full">
-            <p className="font-bold mb-2">Temporary password</p>
+            <p className="font-bold mb-2">{t("admin.temporaryPassword")}</p>
             <p className="font-mono mb-4">{tempPassword}</p>
-            <button className="px-4 py-2 border-2 border-black rounded-xl" onClick={() => setTempPassword("")}>Close</button>
+            <button className="px-4 py-2 border-2 border-black rounded-xl" onClick={() => setTempPassword("")}>{t("common.close")}</button>
           </div>
         </div>
       )}
@@ -831,36 +935,36 @@ const AdminUsers = () => {
             className="card-kawaii p-6 bg-white w-full max-w-md"
           >
             <h2 className="text-xl font-bold font-[Fredoka] mb-4">
-              Zarządzaj punktami - @{selectedUser.nickname}
+              {t("admin.managePoints")} - @{selectedUser.nickname}
             </h2>
             <p className="text-gray-600 mb-4">
-              Aktualny balans: <span className="font-bold">{selectedUser.points} pkt</span>
+              {t("admin.currentBalance")}: <span className="font-bold">{selectedUser.points} pkt</span>
             </p>
             
             <form onSubmit={handleAddPoints} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-2">
-                  Ilość punktów (ujemna = odejmij)
+                  {t("admin.pointsAmount")}
                 </label>
                 <input
                   type="number"
                   value={pointsAmount}
                   onChange={(e) => setPointsAmount(e.target.value)}
                   className="w-full input-kawaii"
-                  placeholder="np. 50 lub -20"
+                  placeholder={t("admin.pointsPlaceholder")}
                   required
                   data-testid="points-amount-input"
                 />
               </div>
               
               <div>
-                <label className="block text-sm font-medium mb-2">Notatka (opcjonalnie)</label>
+                <label className="block text-sm font-medium mb-2">{t("admin.noteOptional")}</label>
                 <input
                   type="text"
                   value={pointsNote}
                   onChange={(e) => setPointsNote(e.target.value)}
                   className="w-full input-kawaii"
-                  placeholder="np. Bonus za aktywność"
+                  placeholder={t("admin.notePlaceholder")}
                   data-testid="points-note-input"
                 />
               </div>
@@ -871,14 +975,14 @@ const AdminUsers = () => {
                   onClick={() => setShowModal(false)}
                   className="flex-1 py-3 bg-gray-100 rounded-xl font-bold"
                 >
-                  Anuluj
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii"
                   data-testid="points-submit-btn"
                 >
-                  Zapisz
+                  {t("common.save")}
                 </button>
               </div>
             </form>
@@ -939,7 +1043,7 @@ const AdminBlikPayments = () => {
     <div data-testid="admin-blik-payments">
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.blikPayments")}</h1>
       {payments.length === 0 ? (
-        <p className="text-gray-500">{t("dashboard.noTasks")}</p>
+        <p className="text-gray-500">{t("admin.noPayments")}</p>
       ) : (
         <div className="space-y-4">
           {payments.map((task) => (
@@ -947,15 +1051,15 @@ const AdminBlikPayments = () => {
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="flex-1">
                   <h3 className="font-bold">{task.title}</h3>
-                  <p className="text-sm text-gray-600">{task.created_by_email} • budget {task.budget ?? task.total_cost} zł + fee {task.fee ?? 2} zł = {task.total_payable ?? ((task.total_cost || 0) + 2)} zł</p>
+                  <p className="text-sm text-gray-600">{t("admin.paymentSummary", { email: task.created_by_email, budget: task.budget ?? task.total_cost, fee: task.fee ?? 2, total: task.total_payable ?? ((task.total_cost || 0) + 2) })}</p>
                   <p className="font-mono font-bold mt-1">{task.payment_comment}</p>
                   <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => handleConfirm(task.task_id)} className="px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold border-2 border-black">
+                <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
+                  <button onClick={() => handleConfirm(task.task_id)} className="w-full sm:w-auto px-4 py-2 bg-green-100 text-green-700 rounded-xl font-semibold border-2 border-black">
                     {t("admin.confirmPayment")}
                   </button>
-                  <button onClick={() => handleReject(task.task_id)} className="px-4 py-2 bg-red-100 text-red-700 rounded-xl font-semibold border-2 border-black">
+                  <button onClick={() => handleReject(task.task_id)} className="w-full sm:w-auto px-4 py-2 bg-red-100 text-red-700 rounded-xl font-semibold border-2 border-black">
                     {t("admin.cancelPayment")}
                   </button>
                 </div>
@@ -1036,16 +1140,16 @@ const AdminSettings = () => {
         </div>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={announcementEnabled} onChange={(e) => setAnnouncementEnabled(e.target.checked)} />
-          Announcement enabled
+          {t("admin.announcementEnabled")}
         </label>
-        <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder="Announcement text" />
+        <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder={t("admin.announcementText")} />
         {user?.role === "owner" && (
           <>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={maintenanceMode} onChange={(e) => setMaintenanceMode(e.target.checked)} />
-              Maintenance mode
+              {t("admin.maintenanceMode")}
             </label>
-            <input value={maintenanceMessage} onChange={(e) => setMaintenanceMessage(e.target.value)} className="w-full input-kawaii" placeholder="Maintenance message" />
+            <input value={maintenanceMessage} onChange={(e) => setMaintenanceMessage(e.target.value)} className="w-full input-kawaii" placeholder={t("admin.maintenanceMessage")} />
           </>
         )}
         <button type="submit" className="px-6 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold">
@@ -1108,13 +1212,13 @@ const AdminWithdrawals = () => {
             }`}
             data-testid={`filter-wd-${status || "all"}`}
           >
-            {status === "" ? "Wszystkie" : t(`withdrawals.status.${status}`)}
+            {status === "" ? t("admin.all") : t(`withdrawals.status.${status}`)}
           </button>
         ))}
       </div>
 
       {withdrawals.length === 0 ? (
-        <p className="text-gray-500">Brak wypłat</p>
+        <p className="text-gray-500">{t("admin.noWithdrawals")}</p>
       ) : (
         <div className="space-y-4">
           {withdrawals.map(wd => (
@@ -1122,8 +1226,8 @@ const AdminWithdrawals = () => {
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-3 mb-1">
-                    <span className="text-2xl font-bold font-[Fredoka]">{wd.amount} PLN</span>
-                    <span className="text-sm text-gray-600">fee {wd.fee ?? 1} zł • net {wd.net_amount ?? (wd.amount - 1)} zł</span>
+                    <span className="text-2xl font-bold font-[Fredoka]">{wd.amount} zł</span>
+                    <span className="text-sm text-gray-600">{t("admin.feeNet", { fee: wd.fee ?? 1, net: wd.net_amount ?? (wd.amount - 1) })}</span>
                     <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${wd.status}`}>
                       {t(`withdrawals.status.${wd.status}`)}
                     </span>
@@ -1136,17 +1240,17 @@ const AdminWithdrawals = () => {
                   </p>
                 </div>
                 {wd.status === "pending" && (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full sm:w-auto">
                     <button
                       onClick={() => handleUpdate(wd.withdrawal_id, "completed")}
-                      className="px-4 py-2 bg-green-100 text-green-600 rounded-xl font-semibold hover:bg-green-200"
+                      className="w-full sm:w-auto px-4 py-2 bg-green-100 text-green-600 rounded-xl font-semibold hover:bg-green-200"
                       data-testid={`complete-${wd.withdrawal_id}`}
                     >
                       {t("admin.markCompleted")}
                     </button>
                     <button
                       onClick={() => handleUpdate(wd.withdrawal_id, "rejected")}
-                      className="px-4 py-2 bg-red-100 text-red-600 rounded-xl font-semibold hover:bg-red-200"
+                      className="w-full sm:w-auto px-4 py-2 bg-red-100 text-red-600 rounded-xl font-semibold hover:bg-red-200"
                       data-testid={`reject-wd-${wd.withdrawal_id}`}
                     >
                       {t("admin.reject")}
@@ -1163,22 +1267,23 @@ const AdminWithdrawals = () => {
 };
 
 const AdminReports = () => {
+  const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const load = () => axios.get(`${API}/admin/link-reports`).then((res) => setRows(res.data)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   return (
     <div data-testid="admin-reports">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Broken link reports</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.reportsTitle")}</h1>
       <div className="space-y-3">
         {rows.map((row) => (
           <div key={row.task_id} className="card-kawaii p-4 bg-white">
             <p className="font-bold">{row.task_title} • {row.report_count}</p>
             <p className="text-sm text-gray-600">{(row.reasons || []).join("; ")}</p>
             <button
-              className="mt-2 px-3 py-2 border-2 border-black rounded-xl"
+              className="mt-2 w-full sm:w-auto px-3 py-2 border-2 border-black rounded-xl"
               onClick={async () => { await axios.put(`${API}/admin/tasks/${row.task_id}/pause`); load(); }}
             >
-              {row.is_active ? "Pause" : "Resume"}
+              {row.is_active ? t("admin.pause") : t("admin.resume")}
             </button>
           </div>
         ))}
@@ -1188,20 +1293,21 @@ const AdminReports = () => {
 };
 
 const AdminSupport = () => {
+  const { t } = useTranslation();
   const [tickets, setTickets] = useState([]);
   const [reply, setReply] = useState({});
   const load = () => axios.get(`${API}/admin/support/tickets`).then((res) => setTickets(res.data)).catch(() => setTickets([]));
   useEffect(() => { load(); }, []);
   return (
     <div data-testid="admin-support">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Support tickets</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.supportTitle")}</h1>
       {tickets.map((ticket) => (
         <div key={ticket.ticket_id} className="card-kawaii p-4 bg-white mb-3">
-          <p className="font-bold">{ticket.subject} • {ticket.user_email}</p>
+          <p className="font-bold break-all">{ticket.subject} • {ticket.user_email}</p>
           {(ticket.messages || []).map((msg, i) => <p key={i} className="text-sm">{msg.from}: {msg.text}</p>)}
-          <div className="flex gap-2 mt-2">
+          <div className="flex flex-col sm:flex-row gap-2 mt-2">
             <input className="flex-1 input-kawaii" value={reply[ticket.ticket_id] || ""} onChange={(e) => setReply({ ...reply, [ticket.ticket_id]: e.target.value })} />
-            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.post(`${API}/support/tickets/${ticket.ticket_id}/reply`, { message: reply[ticket.ticket_id] || "" }); load(); }}>Reply</button>
+            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.post(`${API}/support/tickets/${ticket.ticket_id}/reply`, { message: reply[ticket.ticket_id] || "" }); load(); }}>{t("admin.reply")}</button>
           </div>
         </div>
       ))}
@@ -1210,11 +1316,12 @@ const AdminSupport = () => {
 };
 
 const AdminTransactions = () => {
+  const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   useEffect(() => { axios.get(`${API}/admin/transactions`).then((res) => setRows(res.data)).catch(() => setRows([])); }, []);
   return (
     <div data-testid="admin-transactions">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Transactions</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.transactionsTitle")}</h1>
       {rows.map((row) => (
         <div key={row.transaction_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
           {row.user_id} • {row.type} • {row.amount} • {row.description}
@@ -1225,13 +1332,14 @@ const AdminTransactions = () => {
 };
 
 const AdminPromos = () => {
+  const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [form, setForm] = useState({ code: "", reward_amount: "2", max_uses: "100", expires_at: "" });
   const load = () => axios.get(`${API}/admin/promo-codes`).then((res) => setRows(res.data)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   return (
     <div data-testid="admin-promos">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Promo codes</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.promosTitle")}</h1>
       <form className="card-kawaii p-4 bg-white mb-4 grid sm:grid-cols-2 gap-2" onSubmit={async (e) => {
         e.preventDefault();
         await axios.post(`${API}/admin/promo-codes`, {
@@ -1242,18 +1350,18 @@ const AdminPromos = () => {
         });
         load();
       }}>
-        <input className="input-kawaii" placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-        <input className="input-kawaii" placeholder="Reward" value={form.reward_amount} onChange={(e) => setForm({ ...form, reward_amount: e.target.value })} />
-        <input className="input-kawaii" placeholder="Max uses" value={form.max_uses} onChange={(e) => setForm({ ...form, max_uses: e.target.value })} />
-        <input className="input-kawaii" placeholder="Expiry ISO optional" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} />
-        <button className="px-4 py-2 border-2 border-black rounded-xl font-bold" type="submit">Create</button>
+        <input className="input-kawaii" placeholder={t("admin.promoCode")} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input className="input-kawaii" placeholder={t("admin.promoReward")} value={form.reward_amount} onChange={(e) => setForm({ ...form, reward_amount: e.target.value })} />
+        <input className="input-kawaii" placeholder={t("admin.promoMaxUses")} value={form.max_uses} onChange={(e) => setForm({ ...form, max_uses: e.target.value })} />
+        <input className="input-kawaii" placeholder={t("admin.promoExpiry")} value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} />
+        <button className="px-4 py-2 border-2 border-black rounded-xl font-bold" type="submit">{t("admin.create")}</button>
       </form>
       {rows.map((row) => (
-        <div key={row.code} className="card-kawaii p-3 bg-white mb-2 flex justify-between gap-2">
-          <span>{row.code} • +{row.reward_amount} zł • {row.uses}/{row.max_uses} • {row.active ? "active" : "off"}</span>
-          <div className="flex gap-2">
-            <button onClick={async () => { await axios.put(`${API}/admin/promo-codes/${row.code}`, { active: !row.active }); load(); }}>Toggle</button>
-            <button onClick={async () => { await axios.delete(`${API}/admin/promo-codes/${row.code}`); load(); }}>Delete</button>
+        <div key={row.code} className="card-kawaii p-3 bg-white mb-2 flex flex-col sm:flex-row sm:justify-between gap-2">
+          <span>{row.code} • +{row.reward_amount} zł • {row.uses}/{row.max_uses} • {row.active ? t("admin.promoActive") : t("admin.promoOff")}</span>
+          <div className="flex flex-wrap gap-2">
+            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.put(`${API}/admin/promo-codes/${row.code}`, { active: !row.active }); load(); }}>{t("admin.toggle")}</button>
+            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.delete(`${API}/admin/promo-codes/${row.code}`); load(); }}>{t("common.delete")}</button>
           </div>
         </div>
       ))}
@@ -1262,21 +1370,22 @@ const AdminPromos = () => {
 };
 
 const AdminBlacklist = () => {
+  const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [pattern, setPattern] = useState("");
   const load = () => axios.get(`${API}/admin/blacklist`).then((res) => setRows(res.data)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   return (
     <div data-testid="admin-blacklist">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">URL blacklist</h1>
-      <form className="flex gap-2 mb-4" onSubmit={async (e) => { e.preventDefault(); await axios.post(`${API}/admin/blacklist`, { pattern }); setPattern(""); load(); }}>
-        <input className="input-kawaii flex-1" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="domain or pattern" />
-        <button className="px-4 py-2 border-2 border-black rounded-xl" type="submit">Add</button>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.blacklistTitle")}</h1>
+      <form className="flex flex-col sm:flex-row gap-2 mb-4" onSubmit={async (e) => { e.preventDefault(); await axios.post(`${API}/admin/blacklist`, { pattern }); setPattern(""); load(); }}>
+        <input className="input-kawaii flex-1" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder={t("admin.blacklistPlaceholder")} />
+        <button className="px-4 py-2 border-2 border-black rounded-xl" type="submit">{t("admin.add")}</button>
       </form>
       {rows.map((row) => (
-        <div key={row.entry_id} className="card-kawaii p-3 bg-white mb-2 flex justify-between">
-          <span>{row.pattern}</span>
-          <button onClick={async () => { await axios.delete(`${API}/admin/blacklist/${row.entry_id}`); load(); }}>Remove</button>
+        <div key={row.entry_id} className="card-kawaii p-3 bg-white mb-2 flex flex-col sm:flex-row sm:justify-between gap-2">
+          <span className="break-all">{row.pattern}</span>
+          <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.delete(`${API}/admin/blacklist/${row.entry_id}`); load(); }}>{t("admin.remove")}</button>
         </div>
       ))}
     </div>
@@ -1284,14 +1393,15 @@ const AdminBlacklist = () => {
 };
 
 const AdminAudit = () => {
+  const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    axios.get(`${API}/admin/audit-logs`).then((res) => setRows(res.data)).catch(() => setError("Owner only"));
-  }, []);
+    axios.get(`${API}/admin/audit-logs`).then((res) => setRows(res.data)).catch(() => setError(t("admin.ownerOnly")));
+  }, [t]);
   return (
     <div data-testid="admin-audit">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Audit log</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.auditTitle")}</h1>
       {error && <p>{error}</p>}
       {rows.map((row) => (
         <div key={row.audit_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
@@ -1307,9 +1417,9 @@ export default function AdminDashboard() {
   const { user } = useAuth();
   const manager = isManagerRole(user?.role);
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]">
+    <div className="min-h-screen bg-[hsl(var(--background))] overflow-x-hidden">
       <AdminNav />
-      <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8">
+      <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8 pb-36">
         <Routes>
           <Route index element={manager ? <AdminOverview /> : <AdminSubmissions />} />
           <Route path="blik-payments" element={<AdminBlikPayments />} />

@@ -380,9 +380,14 @@ async def get_reviewer_user(request: Request) -> dict:
     return user
 
 
+def assert_not_self_target(actor: dict, target_user_id: str, action: str) -> None:
+    if target_user_id == actor["user_id"]:
+        raise HTTPException(status_code=400, detail=f"You cannot {action} your own account")
+
+
 def assert_can_manage_target(actor: dict, target: dict) -> None:
     if actor["user_id"] == target["user_id"]:
-        raise HTTPException(status_code=403, detail="You cannot manage your own account")
+        raise HTTPException(status_code=400, detail="You cannot manage your own account")
     actor_role = user_role(actor)
     target_role = user_role(target)
     if actor_role == "owner":
@@ -1499,6 +1504,7 @@ async def admin_review_task_request(request_id: str, data: TaskRequestUpdate, re
 async def admin_block_user(user_id: str, request: Request):
     """Admin or owner blocks/unblocks a user"""
     actor = await get_admin_user(request)
+    assert_not_self_target(actor, user_id, "block")
 
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user:
@@ -1523,6 +1529,7 @@ async def admin_block_user(user_id: str, request: Request):
 @api_router.put("/admin/users/{user_id}/role")
 async def admin_update_user_role(user_id: str, data: RoleUpdate, request: Request):
     actor = await get_admin_user(request)
+    assert_not_self_target(actor, user_id, "change the role of")
     target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
@@ -1547,6 +1554,7 @@ async def admin_update_user_role(user_id: str, data: RoleUpdate, request: Reques
 @api_router.delete("/admin/users/{user_id}")
 async def admin_delete_user(user_id: str, request: Request):
     actor = await get_admin_user(request)
+    assert_not_self_target(actor, user_id, "delete")
     target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")

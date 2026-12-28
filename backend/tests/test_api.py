@@ -195,6 +195,12 @@ def test_role_permissions_and_owner_protection(client):
     assert client.delete(f"/api/admin/users/{owner_id}", headers=admin_headers).status_code == 403
     assert client.put(f"/api/admin/users/{owner_id}/role", json={"role": "admin"}, headers=admin_headers).status_code == 403
     assert client.put(f"/api/admin/users/{worker_id}/role", json={"role": "owner"}, headers=admin_headers).status_code == 403
+    assert client.put(f"/api/admin/users/{owner_id}/role", json={"role": "tester"}, headers=owner_headers).status_code == 400
+    assert client.put(f"/api/admin/users/{owner_id}/block", headers=owner_headers).status_code == 400
+    assert client.delete(f"/api/admin/users/{owner_id}", headers=owner_headers).status_code == 400
+    assert client.put(f"/api/admin/users/{admin_id}/role", json={"role": "tester"}, headers=admin_headers).status_code == 400
+    assert client.put(f"/api/admin/users/{admin_id}/block", headers=admin_headers).status_code == 400
+    assert client.delete(f"/api/admin/users/{admin_id}", headers=admin_headers).status_code == 400
 
     created = client.post("/api/admin/tasks", json={
         "title": "Like a video",
