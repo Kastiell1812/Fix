@@ -176,6 +176,24 @@ html[data-theme="dark"] a.font-bold.border-2 {
   color: hsl(var(--foreground));
 }
 
+html[data-theme="dark"] button[class*="--primary"],
+html[data-theme="dark"] a[class*="--primary"],
+html[data-theme="dark"] .btn-kawaii[class*="--primary"] {
+  color: #1a1a1a !important;
+}
+
+.bg-green-500,
+button.bg-green-500 {
+  background-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .bg-green-500,
+html[data-theme="dark"] button.bg-green-500 {
+  background-color: #166534 !important;
+  color: #f8fafc !important;
+}
+
 .card-kawaii {
   background: hsl(var(--card));
   color: hsl(var(--card-foreground));

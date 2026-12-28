@@ -193,7 +193,7 @@ export default function AnimeMascot() {
       <button
         type="button"
         onClick={() => setHidden(true)}
-        className="absolute bottom-3 right-3 pointer-events-auto w-8 h-8 rounded-full border-2 border-black bg-white text-sm font-bold shadow-[0_3px_0_0_rgba(0,0,0,1)] text-[hsl(var(--foreground))]"
+        className="absolute bottom-3 right-3 pointer-events-auto w-10 h-10 rounded-full border-2 border-black bg-white text-lg font-bold shadow-[0_3px_0_0_rgba(0,0,0,1)] text-[hsl(var(--foreground))]"
         aria-label={t("mascot.hide")}
         title={t("mascot.hide")}
         data-testid="mascot-hide"

@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { isManagerRole, canReviewSubmissions } from "../catalog";
+import ThemeToggle from "../components/ThemeToggle";
+import LanguageSelector from "../components/LanguageSelector";
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const API = `${BACKEND_URL}/api`;
@@ -67,12 +69,16 @@ const AdminNav = () => {
             </div>
           </div>
 
-          <button
-            onClick={() => navigate("/dashboard")}
-            className="px-3 sm:px-4 py-2 bg-gray-100 border-2 border-black rounded-lg font-medium hover:bg-gray-200 transition-colors shrink-0 whitespace-nowrap"
-          >
-            {t("admin.exit")}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle />
+            <LanguageSelector />
+            <button
+              onClick={() => navigate("/dashboard")}
+              className="px-3 sm:px-4 py-2 bg-gray-100 border-2 border-black rounded-lg font-medium hover:bg-gray-200 transition-colors shrink-0 whitespace-nowrap"
+            >
+              {t("admin.exit")}
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap gap-2 pb-3">
@@ -743,7 +749,7 @@ const AdminUsers = () => {
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-2">
                       {isSelf(user) && (
-                        <span className="inline-flex items-center px-3 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-lg font-semibold text-sm" data-testid={`self-badge-${user.user_id}`}>
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[hsl(var(--secondary))] text-xs font-bold" data-testid={`self-badge-${user.user_id}`}>
                           {t("admin.thatsYou")}
                         </span>
                       )}
@@ -841,7 +847,7 @@ const AdminUsers = () => {
             </div>
             <div className="flex flex-wrap gap-2 mb-3">
               {isSelf(user) && (
-                <span className="px-2 py-1 bg-[hsl(var(--secondary))] border-2 border-black rounded text-xs font-semibold" data-testid={`self-badge-card-${user.user_id}`}>
+                <span className="px-2 py-1 rounded-full bg-[hsl(var(--secondary))] text-xs font-bold" data-testid={`self-badge-card-${user.user_id}`}>
                   {t("admin.thatsYou")}
                 </span>
               )}
