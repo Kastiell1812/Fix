@@ -15,6 +15,17 @@ from datetime import datetime, timezone, timedelta
 import bcrypt
 import certifi
 import aiofiles
+from wave2 import (
+    BLIK_TASK_FEE,
+    PAYOUT_FEE,
+    bump_streak,
+    create_notification,
+    enrich_user_stats,
+    flag_duplicate_ip,
+    notify_admin,
+    record_transaction,
+    register_wave2,
+)
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -542,9 +553,11 @@ async def register(data: UserCreate, response: Response, request: Request):
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
+    await flag_duplicate_ip(db, user, client_ip, "registration")
 
     session_token = await create_session(user_id)
     set_session_cookie(response, session_token)
+    user = await enrich_user_stats(db, user)
     return auth_payload(user, session_token)
 
 
@@ -563,9 +576,11 @@ async def login(data: UserLogin, response: Response, request: Request):
         updates["registration_ip"] = user.get("ip_address") or client_ip
     await db.users.update_one({"user_id": user["user_id"]}, {"$set": updates})
     user = await ensure_user_referral_code({**user, **updates})
+    await flag_duplicate_ip(db, user, client_ip, "login")
 
     session_token = await create_session(user["user_id"])
     set_session_cookie(response, session_token)
+    user = await enrich_user_stats(db, user)
     return auth_payload(user, session_token)
 
 
@@ -573,6 +588,7 @@ async def login(data: UserLogin, response: Response, request: Request):
 async def get_me(request: Request):
     user = await get_current_user(request)
     user = await ensure_user_referral_code(user)
+    user = await enrich_user_stats(db, user)
     return public_user(user)
 
 
@@ -781,11 +797,16 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
         raise HTTPException(status_code=400, detail="You already have a pending withdrawal")
 
     withdrawal_id = f"wd_{uuid.uuid4().hex[:12]}"
+    fee = PAYOUT_FEE
+    net_amount = round(float(data.amount) - fee, 2)
     withdrawal = {
         "withdrawal_id": withdrawal_id,
         "user_id": user["user_id"],
+        "user_email": user.get("email"),
         "user_nickname": user.get("nickname", "Unknown"),
         "amount": data.amount,
+        "fee": fee,
+        "net_amount": net_amount,
         "payout_method": user["payout_method"],
         "payout_details": user["payout_details"],
         "status": "pending",
@@ -798,6 +819,10 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
     await db.users.update_one(
         {"user_id": user["user_id"]},
         {"$inc": {"points": -data.amount}},
+    )
+    await record_transaction(db, user["user_id"], "payout_request", -float(data.amount), f"Payout request {data.amount} zł")
+    notify_admin(
+        f"New BLIK payout: {user.get('email')} gross={data.amount} net={net_amount} phone={user.get('payout_details')}"
     )
 
     withdrawal.pop("_id", None)
@@ -913,6 +938,20 @@ async def maybe_award_referral(invited_user_id: str) -> None:
         {"user_id": referrer["user_id"]},
         {"$inc": {"points": REFERRAL_BONUS_POINTS}},
     )
+    await record_transaction(
+        db,
+        referrer["user_id"],
+        "referral_bonus",
+        float(REFERRAL_BONUS_POINTS),
+        f"Referral bonus for {invited.get('nickname')}",
+    )
+    await create_notification(
+        db,
+        referrer["user_id"],
+        "referral_bonus",
+        "Referral bonus",
+        "+2.00 zł",
+    )
     await db.users.update_one(
         {"user_id": invited_user_id},
         {"$set": {"referral_status": "awarded"}},
@@ -981,10 +1020,26 @@ async def admin_review_submission(submission_id: str, data: SubmissionReview, re
     if data.status == "approved":
         task = await db.tasks.find_one({"task_id": submission["task_id"]}, {"_id": 0})
         if task:
+            reward = float(task["reward_points"])
             await db.users.update_one(
                 {"user_id": submission["user_id"]},
-                {"$inc": {"points": task["reward_points"]}},
+                {"$inc": {"points": reward}},
             )
+            await record_transaction(
+                db,
+                submission["user_id"],
+                "task_reward",
+                reward,
+                f"Approved task: {task.get('title')}",
+            )
+            await create_notification(
+                db,
+                submission["user_id"],
+                "submission_approved",
+                "Submission approved",
+                f"+{reward:.2f} zł",
+            )
+            await bump_streak(db, submission["user_id"])
             approved_count = int(task.get("approved_count") or 0) + 1
             task_update = {"approved_count": approved_count}
             quantity = int(task.get("quantity") or 0)
@@ -992,6 +1047,14 @@ async def admin_review_submission(submission_id: str, data: SubmissionReview, re
                 task_update["is_active"] = False
             await db.tasks.update_one({"task_id": task["task_id"]}, {"$set": task_update})
         await maybe_award_referral(submission["user_id"])
+    else:
+        await create_notification(
+            db,
+            submission["user_id"],
+            "submission_rejected",
+            "Submission rejected",
+            data.admin_note or "",
+        )
 
     updated = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
     return updated
@@ -1057,6 +1120,21 @@ async def admin_update_withdrawal(withdrawal_id: str, data: WithdrawalUpdate, re
         await db.users.update_one(
             {"user_id": withdrawal["user_id"]},
             {"$inc": {"points": withdrawal["amount"]}},
+        )
+        await record_transaction(
+            db,
+            withdrawal["user_id"],
+            "payout_refund",
+            float(withdrawal["amount"]),
+            "Payout rejected, balance restored",
+        )
+    elif data.status == "completed":
+        await create_notification(
+            db,
+            withdrawal["user_id"],
+            "payout_completed",
+            "Payout completed",
+            f"{withdrawal.get('net_amount', withdrawal['amount'])} zł sent via BLIK",
         )
 
     updated = await db.withdrawals.find_one({"withdrawal_id": withdrawal_id}, {"_id": 0})
@@ -1173,7 +1251,9 @@ async def create_user_task(data: UserTaskCreate, request: Request):
     if payment_method not in {"points", "blik"}:
         raise HTTPException(status_code=400, detail="Payment method must be points or BLIK")
 
-    total_cost = data.quantity * data.price_per_completion
+    budget = data.quantity * data.price_per_completion
+    fee = 0.0 if payment_method == "points" else BLIK_TASK_FEE
+    total_payable = round(float(budget) + fee, 2)
     title = (data.title or "").strip() or f"{platform} {action_type}"
     task_id = f"task_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
@@ -1187,7 +1267,10 @@ async def create_user_task(data: UserTaskCreate, request: Request):
         "quantity": data.quantity,
         "approved_count": 0,
         "task_link": data.task_link.strip(),
-        "total_cost": total_cost,
+        "budget": budget,
+        "fee": fee,
+        "total_cost": budget,
+        "total_payable": total_payable,
         "payment_method": payment_method,
         "created_by_user": user["user_id"],
         "created_by_email": user.get("email"),
@@ -1195,17 +1278,22 @@ async def create_user_task(data: UserTaskCreate, request: Request):
         "created_at": now,
         "is_active": False,
         "status": "pending_payment",
+        "report_count": 0,
     }
 
     if payment_method == "points":
-        if user.get("points", 0) < total_cost:
+        if user.get("points", 0) < budget:
             raise HTTPException(status_code=400, detail="Insufficient points")
-        await db.users.update_one({"user_id": user["user_id"]}, {"$inc": {"points": -total_cost}})
+        await db.users.update_one({"user_id": user["user_id"]}, {"$inc": {"points": -budget}})
+        await record_transaction(db, user["user_id"], "task_payment_points", -float(budget), f"Task payment: {title}")
         task["is_active"] = True
         task["status"] = "active"
         task["paid_at"] = now
     else:
         task["payment_comment"] = generate_payment_comment()
+        notify_admin(
+            f"New BLIK task payment: {task['payment_comment']} total={total_payable} creator={user.get('email')}"
+        )
 
     await db.tasks.insert_one(task)
     task.pop("_id", None)
@@ -1450,6 +1538,7 @@ async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request)
         {"user_id": user_id},
         {"$inc": {"points": data.points}},
     )
+    await record_transaction(db, user_id, "admin_adjustment", float(data.points), data.note or "Admin adjustment")
 
     await db.points_history.insert_one({
         "history_id": f"ph_{uuid.uuid4().hex[:12]}",
@@ -1550,6 +1639,12 @@ async def ensure_indexes() -> None:
     await db.users.create_index("referral_code", unique=True, sparse=True)
     await db.tasks.create_index("payment_comment", unique=True, sparse=True)
     await db.settings.create_index("key", unique=True)
+    await db.transactions.create_index("transaction_id", unique=True)
+    await db.transactions.create_index("user_id")
+    await db.notifications.create_index("notification_id", unique=True)
+    await db.notifications.create_index("user_id")
+    await db.support_tickets.create_index("ticket_id", unique=True)
+    await db.link_reports.create_index("report_id", unique=True)
 
 
 async def ensure_admin_from_env() -> None:
@@ -1617,6 +1712,21 @@ async def seed_data():
     await ensure_admin_from_env()
     return {"message": "Seed data created", "tasks_created": created}
 
+
+register_wave2(api_router, {
+    "db": db,
+    "get_current_user": get_current_user,
+    "get_admin_user": get_admin_user,
+    "public_user": public_user,
+    "auth_payload": auth_payload,
+    "create_session": create_session,
+    "set_session_cookie": set_session_cookie,
+    "client_ip_from_request": client_ip_from_request,
+    "generate_referral_code": generate_referral_code,
+    "ensure_user_referral_code": ensure_user_referral_code,
+    "hash_password": hash_password,
+    "user_role": user_role,
+})
 
 app.include_router(api_router)
 

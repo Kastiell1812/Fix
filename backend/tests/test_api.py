@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
 os.environ.setdefault("DB_NAME", f"taskpay_test_{uuid.uuid4().hex[:8]}")
@@ -373,7 +374,9 @@ def test_blik_task_payment_and_admin_confirmation(client):
     assert body["status"] == "pending_payment"
     assert body["is_active"] is False
     assert body["payment_comment"].startswith("TP-")
-    assert body["total_cost"] == 15
+    assert body["budget"] == 15
+    assert body["fee"] == 2
+    assert body["total_payable"] == 17
     assert body["blik_phone"] == "501502503"
 
     public_tasks = client.get("/api/tasks", headers=creator_headers)
@@ -461,3 +464,173 @@ def test_duplicate_ip_detection(client):
     filtered = client.get("/api/admin/users?duplicates_only=true", headers=owner_headers)
     assert filtered.status_code == 200
     assert all(user["duplicate_ip"] for user in filtered.json())
+
+
+def test_payout_fee_and_transactions(client):
+    user_res, _ = register_user(client, "payfee")
+    user = user_res.json()
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    client.put(f"/api/admin/users/{user['user_id']}/points", json={"points": 20, "note": "seed"}, headers=owner_headers)
+    headers = auth_header(user["session_token"])
+    client.put("/api/auth/profile", json={"payout_method": "blik", "payout_details": "500600700"}, headers=headers)
+    payout = client.post("/api/withdrawals", json={"amount": 20}, headers=headers)
+    assert payout.status_code == 200
+    body = payout.json()
+    assert body["amount"] == 20
+    assert body["fee"] == 1
+    assert body["net_amount"] == 19
+    history = client.get("/api/transactions/my", headers=headers)
+    assert history.status_code == 200
+    types = {row["type"] for row in history.json()}
+    assert "payout_request" in types
+    assert "admin_adjustment" in types
+
+
+def test_blik_deposit_fee(client):
+    user_res, _ = register_user(client, "fee")
+    headers = auth_header(user_res.json()["session_token"])
+    created = client.post("/api/my-tasks", json={
+        "platform": "youtube",
+        "action_type": "like",
+        "task_link": "https://youtube.com/watch?v=fee",
+        "description": "Like",
+        "quantity": 10,
+        "price_per_completion": 5,
+        "payment_method": "blik",
+    }, headers=headers)
+    assert created.status_code == 200
+    body = created.json()
+    assert body["budget"] == 50
+    assert body["fee"] == 2
+    assert body["total_payable"] == 52
+
+
+def test_daily_checkin_and_cooldown(client):
+    user_res, _ = register_user(client, "chk")
+    headers = auth_header(user_res.json()["session_token"])
+    first = client.post("/api/checkin", headers=headers)
+    assert first.status_code == 200
+    assert first.json()["bonus"] == 0.5
+    assert first.json()["user"]["points"] == 0.5
+    second = client.post("/api/checkin", headers=headers)
+    assert second.status_code == 400
+    history = client.get("/api/transactions/my", headers=headers)
+    assert any(row["type"] == "daily_checkin" for row in history.json())
+
+
+def test_leaderboard_and_levels(client):
+    user_res, _ = register_user(client, "lvl")
+    headers = auth_header(user_res.json()["session_token"])
+    me = client.get("/api/auth/me", headers=headers)
+    assert me.json()["level"] == "newcomer"
+    board = client.get("/api/leaderboard", headers=headers)
+    assert board.status_code == 200
+    assert isinstance(board.json(), list)
+
+
+def test_notifications_reports_support_and_public_stats(client):
+    user_res, _ = register_user(client, "ntf")
+    headers = auth_header(user_res.json()["session_token"])
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    task = client.post("/api/admin/tasks", json={
+        "title": "Report me",
+        "description": "Broken",
+        "platform": "youtube",
+        "action_type": "like",
+        "reward_points": 2,
+        "quantity": 3,
+        "task_link": "https://youtube.com/watch?v=dead",
+    }, headers=owner_headers)
+    report = client.post(
+        f"/api/tasks/{task.json()['task_id']}/report",
+        json={"reason": "Link returns 404"},
+        headers=headers,
+    )
+    assert report.status_code == 200
+    reports = client.get("/api/admin/link-reports", headers=owner_headers)
+    assert reports.status_code == 200
+    assert any(item["task_id"] == task.json()["task_id"] for item in reports.json())
+    paused = client.put(f"/api/admin/tasks/{task.json()['task_id']}/pause", headers=owner_headers)
+    assert paused.status_code == 200
+    assert paused.json()["is_active"] is False
+
+    ticket = client.post("/api/support/tickets", json={
+        "subject": "BLIK question",
+        "message": "Where is my payout?",
+    }, headers=headers)
+    assert ticket.status_code == 200
+    reply = client.post(
+        f"/api/support/tickets/{ticket.json()['ticket_id']}/reply",
+        json={"message": "We are checking it"},
+        headers=owner_headers,
+    )
+    assert reply.status_code == 200
+    notes = client.get("/api/notifications", headers=headers)
+    assert notes.status_code == 200
+    assert notes.json()["unread"] >= 1
+    assert client.post("/api/notifications/read", headers=headers).status_code == 200
+
+    stats = client.get("/api/public/stats")
+    assert stats.status_code == 200
+    assert "approved_tasks" in stats.json()
+    assert "registered_users" in stats.json()
+
+
+def test_users_export_import_and_owner_protection(client):
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    exported = client.get("/api/admin/export-users", headers=owner_headers)
+    assert exported.status_code == 200
+    assert "users" in exported.json()
+    assert all("password_hash" not in user for user in exported.json()["users"])
+
+    admin_res, _ = register_user(client, "adm2")
+    admin_user = admin_res.json()
+    client.put(f"/api/admin/users/{admin_user['user_id']}/role", json={"role": "admin"}, headers=owner_headers)
+    admin_login = client.post("/api/auth/login", json={"email": admin_user["email"], "password": "secret12"})
+    admin_headers = auth_header(admin_login.json()["session_token"])
+
+    blocked = client.post("/api/admin/import-users", json={"users": [{
+        "email": "new-owner@example.com",
+        "name": "Nope",
+        "nickname": "nopeowner",
+        "role": "owner",
+    }]}, headers=admin_headers)
+    assert blocked.status_code == 200
+    assert blocked.json()["skipped"] >= 1
+
+    imported = client.post("/api/admin/import-users", json={"users": [{
+        "email": f"imported{uuid.uuid4().hex[:6]}@example.com",
+        "name": "Imported",
+        "nickname": f"imp{uuid.uuid4().hex[:6]}",
+        "role": "user",
+        "points": 3,
+    }]}, headers=owner_headers)
+    assert imported.status_code == 200
+    assert imported.json()["created"] == 1
+
+
+def test_google_auth_config_and_errors(client):
+    config = client.get("/api/auth/config")
+    assert config.status_code == 200
+    assert "google_client_id" in config.json()
+
+    missing = client.post("/api/auth/google", json={"credential": "bad", "accepted_terms": True})
+    assert missing.status_code in {401, 503}
+
+    with patch("wave2.verify_google_credential", return_value={
+        "email": f"google{uuid.uuid4().hex[:6]}@example.com",
+        "email_verified": True,
+        "name": "Google User",
+        "sub": "google-sub-1",
+        "picture": None,
+    }):
+        created = client.post("/api/auth/google", json={
+            "credential": "good-token",
+            "accepted_terms": True,
+        })
+    assert created.status_code == 200
+    assert created.json()["session_token"]
+    assert created.json()["role"] == "user"

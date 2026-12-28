@@ -11,13 +11,21 @@ import { Toaster, toast } from "sonner";
 import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, Star, Sparkles, Globe, Plus, Phone, Facebook
+  ChevronRight, Star, Sparkles, Globe, Plus, Phone, Facebook,
+  Trophy, ScrollText, LifeBuoy
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
 import TermsPage from "./pages/TermsPage";
+import HistoryPage from "./pages/HistoryPage";
+import LeaderboardPage from "./pages/LeaderboardPage";
+import SupportPage from "./pages/SupportPage";
 import { AuthContext, useAuth } from "./auth";
 import { API, clearSessionToken, consumeAuthResponse, getSessionToken } from "./api";
 import { PLATFORMS, isStaffRole } from "./catalog";
+import DisplayName from "./components/DisplayName";
+import NotificationBell from "./components/NotificationBell";
+import PayoutProgress from "./components/PayoutProgress";
+import GoogleSignIn from "./components/GoogleSignIn";
 
 export { useAuth };
 
@@ -218,6 +226,9 @@ const Navigation = () => {
     { to: "/tasks", icon: ListTodo, label: t("nav.tasks") },
     { to: "/add-task", icon: Plus, label: t("nav.addTask") },
     { to: "/withdrawals", icon: Wallet, label: t("nav.withdrawals") },
+    { to: "/history", icon: ScrollText, label: t("nav.history") },
+    { to: "/leaderboard", icon: Trophy, label: t("nav.leaderboard") },
+    { to: "/support", icon: LifeBuoy, label: t("nav.support") },
     { to: "/profile", icon: User, label: t("nav.profile") },
   ];
 
@@ -260,6 +271,7 @@ const Navigation = () => {
               <span className="font-bold text-sm sm:text-base">{user?.points || 0} pkt</span>
             </div>
 
+            <NotificationBell />
             <LanguageSelector />
 
             <button
@@ -398,6 +410,31 @@ const AppShell = ({ children }) => (
 // ==================== PAGES ====================
 
 // Landing Page
+const LandingStats = () => {
+  const { t } = useTranslation();
+  const [stats, setStats] = useState(null);
+  useEffect(() => {
+    axios.get(`${API}/public/stats`).then((res) => setStats(res.data)).catch(() => setStats(null));
+  }, []);
+  if (!stats) return null;
+  return (
+    <section className="py-10 px-4" data-testid="landing-stats">
+      <div className="max-w-5xl mx-auto grid sm:grid-cols-3 gap-4">
+        {[
+          { label: t("landingStats.tasks"), value: stats.approved_tasks },
+          { label: t("landingStats.paid"), value: stats.total_paid_out },
+          { label: t("landingStats.users"), value: stats.registered_users },
+        ].map((item) => (
+          <div key={item.label} className="card-kawaii p-5 bg-white text-center">
+            <p className="text-3xl font-bold font-[Fredoka]">{item.value}</p>
+            <p className="text-sm text-gray-600">{item.label}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
 const LandingPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -482,6 +519,8 @@ const LandingPage = () => {
           </div>
         </div>
       </section>
+
+      <LandingStats />
 
       {/* How it works */}
       <section className="py-16 px-4 bg-white border-y-2 border-black">
@@ -690,6 +729,7 @@ const LoginPage = () => {
               {loading ? t("common.loading") : t("auth.login")}
             </button>
           </form>
+          <GoogleSignIn acceptedTerms />
 
           <p className="text-center mt-6 text-gray-600">
             {t("auth.noAccount")}{" "}
@@ -839,6 +879,7 @@ const RegisterPage = () => {
               {loading ? t("common.loading") : t("auth.register")}
             </button>
           </form>
+          <GoogleSignIn acceptedTerms={formData.accepted_terms} referralCode={formData.referral_code} />
 
           <p className="text-center mt-6 text-gray-600">
             {t("auth.hasAccount")}{" "}
@@ -905,8 +946,12 @@ const DashboardPage = () => {
           className="mb-8"
         >
           <h1 className="text-3xl font-bold font-[Fredoka] mb-2">
-            {t("dashboard.welcome")}, {user?.name}! 👋
+            {t("dashboard.welcome")}, <DisplayName user={user} name={user?.name} />! 👋
           </h1>
+          {user?.trusted_worker && (
+            <p className="text-sm font-semibold text-amber-700 mb-2">{t("checkin.trusted")}</p>
+          )}
+          <p className="text-sm text-gray-600 mb-3">{t(`levels.${user?.level || "newcomer"}`)}</p>
           <div className="card-kawaii p-6 bg-gradient-to-r from-[hsl(var(--primary)/0.3)] to-[hsl(var(--secondary)/0.3)]">
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-white rounded-2xl border-2 border-black flex items-center justify-center">
@@ -919,6 +964,31 @@ const DashboardPage = () => {
                 </p>
               </div>
             </div>
+          </div>
+          <div className="mt-4">
+            <PayoutProgress points={user?.points || 0} />
+          </div>
+          <div className="card-kawaii p-4 bg-white mt-4" data-testid="checkin-card">
+            <button
+              type="button"
+              disabled={!user?.can_checkin}
+              onClick={async () => {
+                try {
+                  const res = await axios.post(`${API}/checkin`);
+                  setUser(res.data.user);
+                  toast.success("+0.50 zł");
+                } catch (error) {
+                  toast.error(t("common.error"));
+                }
+              }}
+              className="px-4 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold disabled:opacity-50"
+              data-testid="claim-daily-bonus"
+            >
+              {t("checkin.claim")}
+            </button>
+            {!user?.can_checkin && user?.next_checkin_at && (
+              <p className="text-sm text-gray-600 mt-2">{t("checkin.wait")}: {new Date(user.next_checkin_at).toLocaleString()}</p>
+            )}
           </div>
           {user?.referral_code && (
             <div className="card-kawaii p-4 bg-white mt-4" data-testid="referral-card">
@@ -1041,6 +1111,7 @@ const TasksPage = () => {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
 
   useEffect(() => {
     axios.get(`${API}/tasks`)
@@ -1060,7 +1131,9 @@ const TasksPage = () => {
     return icons[platform] || <ListTodo className="w-6 h-6" />;
   };
 
-  const filteredTasks = filter === "all" ? tasks : tasks.filter(t => t.platform === filter);
+  const filteredTasks = (filter === "all" ? tasks : tasks.filter(task => task.platform === filter))
+    .slice()
+    .sort((a, b) => sort === "highest" ? (b.reward_points - a.reward_points) : String(b.created_at).localeCompare(String(a.created_at)));
 
   if (loading) {
     return <PageLoader />;
@@ -1088,6 +1161,12 @@ const TasksPage = () => {
             </button>
           ))}
         </div>
+        <div className="mb-6">
+          <select value={sort} onChange={(e) => setSort(e.target.value)} className="input-kawaii" data-testid="task-sort">
+            <option value="newest">{t("sort.newest")}</option>
+            <option value="highest">{t("sort.highest")}</option>
+          </select>
+        </div>
 
         {/* Tasks Grid */}
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -1098,10 +1177,10 @@ const TasksPage = () => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: i * 0.05 }}
             >
+              <div className="card-kawaii p-6 bg-white" data-testid={`task-card-${task.task_id}`}>
               <Link
                 to={`/tasks/${task.task_id}`}
-                className="card-kawaii p-6 bg-white block hover:translate-y-[-4px] transition-transform"
-                data-testid={`task-card-${task.task_id}`}
+                className="block hover:translate-y-[-4px] transition-transform"
               >
                 <div className={`w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center mb-4 platform-${task.platform}`}>
                   {getPlatformIcon(task.platform)}
@@ -1115,6 +1194,23 @@ const TasksPage = () => {
                   </span>
                 </div>
               </Link>
+              <button
+                type="button"
+                className="mt-3 text-sm font-semibold text-rose-700 hover:underline"
+                onClick={async () => {
+                  const reason = window.prompt(t("report.reason"));
+                  if (!reason) return;
+                  try {
+                    await axios.post(`${API}/tasks/${task.task_id}/report`, { reason });
+                    toast.success(t("common.success"));
+                  } catch (error) {
+                    toast.error(t("common.error"));
+                  }
+                }}
+              >
+                {t("report.button")}
+              </button>
+              </div>
             </motion.div>
           ))}
         </div>
@@ -1354,7 +1450,8 @@ const WithdrawalsPage = () => {
     <AppShell>
       <main className="max-w-3xl mx-auto px-4 py-8" data-testid="withdrawals-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-2">{t("withdrawals.title")}</h1>
-        <p className="text-gray-600 mb-6">{t("withdrawals.blikOnly")} {t("withdrawals.payoutTime")} {t("withdrawals.rate")}.</p>
+        <p className="text-gray-600 mb-4">{t("withdrawals.blikOnly")} {t("withdrawals.payoutTime")} {t("withdrawals.rate")}.</p>
+        <div className="mb-6"><PayoutProgress points={user?.points || 0} /></div>
 
         {/* Balance Card */}
         <motion.div
@@ -1399,6 +1496,13 @@ const WithdrawalsPage = () => {
                 data-testid="withdrawal-amount"
               />
               <p className="text-sm text-gray-500 mt-1">{t("withdrawals.minAmount")}</p>
+              {amountValue >= 20 && (
+                <div className="mt-3 text-sm space-y-1" data-testid="payout-breakdown">
+                  <p>{t("fees.amount")}: {amountValue} zł</p>
+                  <p>{t("fees.fee")}</p>
+                  <p className="font-bold">{t("fees.net")}: {amountValue - 1} zł</p>
+                </div>
+              )}
             </div>
 
             {user?.payout_method && (
@@ -1451,6 +1555,7 @@ const WithdrawalsPage = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-bold text-lg">{wd.amount} PLN</p>
+                      <p className="text-sm text-gray-500">{t("fees.fee")} • {t("fees.net")}: {wd.net_amount ?? (wd.amount - 1)} zł</p>
                       <p className="text-sm text-gray-500">
                         {t(`profile.methods.${wd.payout_method}`)} • {new Date(wd.created_at).toLocaleDateString()}
                       </p>
@@ -1751,7 +1856,9 @@ const AddTaskPage = () => {
                   <input type="text" inputMode="numeric" value={formData.price_per_completion} onChange={(e) => setFormData({ ...formData, price_per_completion: e.target.value.replace(/[^\d]/g, "") })} className="w-full input-kawaii" data-testid="add-task-price" />
                 </div>
               </div>
-              <p className="font-semibold">{t("addTask.total")}: {totalCost} zł / {totalCost} pkt</p>
+              <p className="font-semibold">{t("fees.budget")}: {totalCost} zł</p>
+              <p className="text-sm">{t("fees.blikFee")}</p>
+              <p className="font-semibold">{t("fees.payable")}: {totalCost + 2} zł</p>
               <p className="text-sm text-gray-600">{t("dashboard.balance")}: {user?.points || 0}</p>
               <div className="grid sm:grid-cols-2 gap-3">
                 <button type="button" disabled={submitting} onClick={() => submitTask("points")} className="py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50" data-testid="pay-points-btn">
@@ -1773,6 +1880,9 @@ const AddTaskPage = () => {
                     {t("common.copy")}
                   </button>
                 </div>
+                <p className="text-sm">{t("fees.budget")}: {paymentInfo.budget} zł</p>
+                <p className="text-sm">{t("fees.blikFee")}</p>
+                <p className="font-semibold mb-2">{t("fees.payable")}: {paymentInfo.total_payable} zł</p>
                 <p className="font-bold text-red-700">{t("addTask.blikWarning")}</p>
               </div>
             )}
@@ -1834,6 +1944,9 @@ function AppRouter() {
       <Route path="/add-task" element={<ProtectedRoute><AddTaskPage /></ProtectedRoute>} />
       <Route path="/withdrawals" element={<ProtectedRoute><WithdrawalsPage /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
+      <Route path="/history" element={<ProtectedRoute><HistoryPage Shell={AppShell} /></ProtectedRoute>} />
+      <Route path="/leaderboard" element={<ProtectedRoute><LeaderboardPage Shell={AppShell} /></ProtectedRoute>} />
+      <Route path="/support" element={<ProtectedRoute><SupportPage Shell={AppShell} /></ProtectedRoute>} />
       <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

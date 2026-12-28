@@ -33,6 +33,9 @@ const AdminNav = () => {
         { to: "/admin/users", icon: Users, label: t("admin.users") },
         { to: "/admin/withdrawals", icon: Wallet, label: t("admin.withdrawals") },
         { to: "/admin/settings", icon: Settings, label: t("admin.settings") },
+        { to: "/admin/reports", icon: FileText, label: "Reports" },
+        { to: "/admin/support", icon: Users, label: "Support" },
+        { to: "/admin/transactions", icon: Coins, label: "Ledger" },
       ]
     : [
         { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
@@ -636,6 +639,40 @@ const AdminUsers = () => {
     <div data-testid="admin-users">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <h1 className="text-3xl font-bold font-[Fredoka]">{t("admin.users")}</h1>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="px-3 py-2 border-2 border-black rounded-xl"
+            onClick={async () => {
+              const res = await axios.get(`${API}/admin/export-users`);
+              const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: "application/json" });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement("a");
+              link.href = url;
+              link.download = "taskpay-users.json";
+              link.click();
+            }}
+          >
+            Export JSON
+          </button>
+          <label className="px-3 py-2 border-2 border-black rounded-xl cursor-pointer">
+            Import JSON
+            <input
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const parsed = JSON.parse(await file.text());
+                const users = Array.isArray(parsed) ? parsed : parsed.users;
+                const res = await axios.post(`${API}/admin/import-users`, { users });
+                toast.success(`created ${res.data.created} / updated ${res.data.updated} / skipped ${res.data.skipped}`);
+                fetchUsers();
+              }}
+            />
+          </label>
+        </div>
         <label className="flex items-center gap-2 font-medium">
           <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} data-testid="duplicates-only" />
           {t("admin.duplicatesOnly")}
@@ -876,7 +913,7 @@ const AdminBlikPayments = () => {
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="flex-1">
                   <h3 className="font-bold">{task.title}</h3>
-                  <p className="text-sm text-gray-600">{task.created_by_email} • {task.total_cost} zł</p>
+                  <p className="text-sm text-gray-600">{task.created_by_email} • budget {task.budget ?? task.total_cost} zł + fee {task.fee ?? 2} zł = {task.total_payable ?? ((task.total_cost || 0) + 2)} zł</p>
                   <p className="font-mono font-bold mt-1">{task.payment_comment}</p>
                   <p className="text-xs text-gray-400">{new Date(task.created_at).toLocaleString()}</p>
                 </div>
@@ -1021,6 +1058,7 @@ const AdminWithdrawals = () => {
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-wrap items-center gap-3 mb-1">
                     <span className="text-2xl font-bold font-[Fredoka]">{wd.amount} PLN</span>
+                    <span className="text-sm text-gray-600">fee {wd.fee ?? 1} zł • net {wd.net_amount ?? (wd.amount - 1)} zł</span>
                     <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${wd.status}`}>
                       {t(`withdrawals.status.${wd.status}`)}
                     </span>
@@ -1059,6 +1097,68 @@ const AdminWithdrawals = () => {
   );
 };
 
+const AdminReports = () => {
+  const [rows, setRows] = useState([]);
+  const load = () => axios.get(`${API}/admin/link-reports`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-reports">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Broken link reports</h1>
+      <div className="space-y-3">
+        {rows.map((row) => (
+          <div key={row.task_id} className="card-kawaii p-4 bg-white">
+            <p className="font-bold">{row.task_title} • {row.report_count}</p>
+            <p className="text-sm text-gray-600">{(row.reasons || []).join("; ")}</p>
+            <button
+              className="mt-2 px-3 py-2 border-2 border-black rounded-xl"
+              onClick={async () => { await axios.put(`${API}/admin/tasks/${row.task_id}/pause`); load(); }}
+            >
+              {row.is_active ? "Pause" : "Resume"}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const AdminSupport = () => {
+  const [tickets, setTickets] = useState([]);
+  const [reply, setReply] = useState({});
+  const load = () => axios.get(`${API}/admin/support/tickets`).then((res) => setTickets(res.data)).catch(() => setTickets([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-support">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Support tickets</h1>
+      {tickets.map((ticket) => (
+        <div key={ticket.ticket_id} className="card-kawaii p-4 bg-white mb-3">
+          <p className="font-bold">{ticket.subject} • {ticket.user_email}</p>
+          {(ticket.messages || []).map((msg, i) => <p key={i} className="text-sm">{msg.from}: {msg.text}</p>)}
+          <div className="flex gap-2 mt-2">
+            <input className="flex-1 input-kawaii" value={reply[ticket.ticket_id] || ""} onChange={(e) => setReply({ ...reply, [ticket.ticket_id]: e.target.value })} />
+            <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.post(`${API}/support/tickets/${ticket.ticket_id}/reply`, { message: reply[ticket.ticket_id] || "" }); load(); }}>Reply</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminTransactions = () => {
+  const [rows, setRows] = useState([]);
+  useEffect(() => { axios.get(`${API}/admin/transactions`).then((res) => setRows(res.data)).catch(() => setRows([])); }, []);
+  return (
+    <div data-testid="admin-transactions">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Transactions</h1>
+      {rows.map((row) => (
+        <div key={row.transaction_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
+          {row.user_id} • {row.type} • {row.amount} • {row.description}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 // Main Admin Dashboard Component
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -1075,6 +1175,9 @@ export default function AdminDashboard() {
           <Route path="users" element={<AdminUsers />} />
           <Route path="withdrawals" element={<AdminWithdrawals />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="reports" element={<AdminReports />} />
+          <Route path="support" element={<AdminSupport />} />
+          <Route path="transactions" element={<AdminTransactions />} />
         </Routes>
       </main>
     </div>

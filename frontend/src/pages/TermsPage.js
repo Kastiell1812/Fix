@@ -11,6 +11,8 @@ export default function TermsPage() {
     t("terms.comment"),
     t("terms.maps"),
     t("terms.referral"),
+    t("terms.payoutFee"),
+    t("terms.blikFee"),
   ];
 
   return (

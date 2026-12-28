@@ -38,6 +38,20 @@
   box-sizing: border-box;
 }
 
+@keyframes goldShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+.gold-shimmer {
+  background: linear-gradient(90deg, #b8860b, #ffd700, #fff3b0, #ffd700, #b8860b);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: goldShimmer 2.4s linear infinite;
+}
+
 body {
   margin: 0;
   font-family: 'Nunito', sans-serif;
