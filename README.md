@@ -12,7 +12,7 @@ The production site is **https://task-pay.eu** (also **https://www.task-pay.eu**
 | Backend | Render free tier (or similar) | FastAPI, listens on `$PORT` |
 | Database | MongoDB Atlas M0 | `mongodb+srv://...` via `MONGO_URL` |
 
-Authentication is standalone email + password with an HTTP-only session cookie. The old Emergent Google OAuth endpoints are removed because they only worked inside Emergent.
+Authentication is standalone email + password. The API accepts an HTTP-only session cookie and `Authorization: Bearer <session_token>`. Login and register return `session_token` so phones stay signed in when the browser blocks cross-site cookies. The old Emergent Google OAuth endpoints are removed because they only worked inside Emergent.
 
 ## Local development
 

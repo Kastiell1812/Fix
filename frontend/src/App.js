@@ -15,12 +15,7 @@ import {
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
 import { AuthContext, useAuth } from "./auth";
-
-const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
-const API = `${BACKEND_URL}/api`;
-
-// Configure axios
-axios.defaults.withCredentials = true;
+import { API, clearSessionToken, consumeAuthResponse, getSessionToken } from "./api";
 
 export { useAuth };
 
@@ -30,42 +25,62 @@ const PageLoader = () => (
   </div>
 );
 
-// ==================== PROTECTED ROUTE ====================
-const ProtectedRoute = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(null);
+// ==================== AUTH PROVIDER ====================
+const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const navigate = useNavigate();
-  const location = useLocation();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (location.state?.user) {
-      setUser(location.state.user);
-      setIsAuthenticated(true);
-      return;
-    }
+    let cancelled = false;
 
     axios.get(`${API}/auth/me`)
-      .then(response => {
-        setUser(response.data);
-        setIsAuthenticated(true);
+      .then((response) => {
+        if (!cancelled) {
+          setUser(response.data);
+        }
       })
       .catch(() => {
-        setIsAuthenticated(false);
-        navigate("/login");
+        if (!cancelled) {
+          // Keep a login that completed while this request was in flight.
+          setUser((current) => (getSessionToken() ? current : null));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setReady(true);
+        }
       });
-  }, [navigate, location]);
 
-  if (isAuthenticated === null) {
-    return <PageLoader />;
-  }
-
-  if (!isAuthenticated) return null;
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
-    <AuthContext.Provider value={{ user, setUser }}>
+    <AuthContext.Provider value={{ user, setUser, ready }}>
       {children}
     </AuthContext.Provider>
   );
+};
+
+// ==================== PROTECTED ROUTE ====================
+const ProtectedRoute = ({ children }) => {
+  const { user, ready } = useAuth();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (ready && !user) {
+      navigate("/login");
+    }
+  }, [ready, user, navigate]);
+
+  if (!ready) {
+    return <PageLoader />;
+  }
+
+  if (!user) return null;
+
+  return children;
 };
 
 // ==================== ADMIN ROUTE ====================
@@ -144,7 +159,7 @@ const LanguageSelector = () => {
 // ==================== NAVIGATION ====================
 const Navigation = () => {
   const { t } = useTranslation();
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -152,9 +167,13 @@ const Navigation = () => {
   const handleLogout = async () => {
     try {
       await axios.post(`${API}/auth/logout`);
-      navigate("/");
     } catch (error) {
       console.error("Logout error:", error);
+    } finally {
+      clearSessionToken();
+      setUser(null);
+      setMobileMenuOpen(false);
+      navigate("/");
     }
   };
 
@@ -565,6 +584,7 @@ const LandingPage = () => {
 const LoginPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { setUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -575,7 +595,8 @@ const LoginPage = () => {
 
     try {
       const response = await axios.post(`${API}/auth/login`, { email, password });
-      navigate("/dashboard", { state: { user: response.data } });
+      setUser(consumeAuthResponse(response.data));
+      navigate("/dashboard");
     } catch (error) {
       const status = error.response?.status;
       const errorDetail = error.response?.data?.detail;
@@ -659,6 +680,7 @@ const LoginPage = () => {
 const RegisterPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { setUser } = useAuth();
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -673,8 +695,9 @@ const RegisterPage = () => {
 
     try {
       const response = await axios.post(`${API}/auth/register`, formData);
+      setUser(consumeAuthResponse(response.data));
       toast.success(t("common.success"));
-      navigate("/dashboard", { state: { user: response.data } });
+      navigate("/dashboard");
     } catch (error) {
       const errorDetail = error.response?.data?.detail;
       const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
@@ -1970,7 +1993,9 @@ function App() {
     <div>
       <Toaster position="top-right" richColors toastOptions={{ style: { fontFamily: "Nunito, sans-serif" } }} />
       <BrowserRouter>
-        <AppRouter />
+        <AuthProvider>
+          <AppRouter />
+        </AuthProvider>
       </BrowserRouter>
     </div>
   );

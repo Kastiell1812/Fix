@@ -108,7 +108,14 @@ def public_user(user: dict) -> dict:
     cleaned = dict(user)
     cleaned.pop("password_hash", None)
     cleaned.pop("_id", None)
+    cleaned.pop("session_token", None)
     return cleaned
+
+
+def auth_payload(user: dict, session_token: str) -> dict:
+    payload = public_user(user)
+    payload["session_token"] = session_token
+    return payload
 
 
 # ===================== MODELS =====================
@@ -253,13 +260,22 @@ class AdminAddPoints(BaseModel):
 
 # ===================== AUTH HELPERS =====================
 
+def extract_bearer_token(request: Request) -> Optional[str]:
+    auth_header = request.headers.get("Authorization") or ""
+    if auth_header.lower().startswith("bearer "):
+        token = auth_header[7:].strip()
+        return token or None
+    return None
+
+
+def extract_session_token(request: Request) -> Optional[str]:
+    """Prefer Authorization Bearer so cross-site mobile browsers can authenticate."""
+    return extract_bearer_token(request) or request.cookies.get("session_token")
+
+
 async def get_current_user(request: Request) -> dict:
-    """Get current user from session token (cookie or header)"""
-    session_token = request.cookies.get("session_token")
-    if not session_token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            session_token = auth_header.split(" ")[1]
+    """Get current user from session token (Bearer header or cookie)."""
+    session_token = extract_session_token(request)
 
     if not session_token:
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -378,7 +394,7 @@ async def register(data: UserCreate, response: Response, request: Request):
 
     session_token = await create_session(user_id)
     set_session_cookie(response, session_token)
-    return public_user(user)
+    return auth_payload(user, session_token)
 
 
 @api_router.post("/auth/login")
@@ -398,7 +414,7 @@ async def login(data: UserLogin, response: Response, request: Request):
 
     session_token = await create_session(user["user_id"])
     set_session_cookie(response, session_token)
-    return public_user(user)
+    return auth_payload(user, session_token)
 
 
 @api_router.get("/auth/me")
@@ -409,13 +425,13 @@ async def get_me(request: Request):
 
 @api_router.post("/auth/logout")
 async def logout(request: Request, response: Response):
-    session_token = request.cookies.get("session_token")
-    if not session_token:
-        auth_header = request.headers.get("Authorization")
-        if auth_header and auth_header.startswith("Bearer "):
-            session_token = auth_header.split(" ")[1]
-    if session_token:
-        await db.user_sessions.delete_one({"session_token": session_token})
+    tokens = {
+        token
+        for token in (extract_bearer_token(request), request.cookies.get("session_token"))
+        if token
+    }
+    if tokens:
+        await db.user_sessions.delete_many({"session_token": {"$in": list(tokens)}})
     clear_session_cookie(response)
     return {"message": "Logged out"}
 

@@ -1,6 +1,6 @@
 # TaskPay authentication
 
-TaskPay uses standalone email and password auth. Sessions are stored in MongoDB and sent as an HTTP-only `session_token` cookie. The previous Emergent Google OAuth flow (`auth.emergentagent.com` and `demobackend.emergentagent.com`) is not used and will not work outside Emergent.
+TaskPay uses standalone email and password auth. Sessions are stored in MongoDB. The API accepts the session as an HTTP-only `session_token` cookie **or** as `Authorization: Bearer <session_token>`. Login and register return `session_token` in the JSON body so the frontend can keep mobile browsers signed in when third-party cookies are blocked. The previous Emergent Google OAuth flow (`auth.emergentagent.com` and `demobackend.emergentagent.com`) is not used and will not work outside Emergent.
 
 Google login is not included. To add it later you would need a Google Cloud OAuth client, authorized JavaScript origins for `https://task-pay.eu` and `https://www.task-pay.eu`, and a backend callback that creates the same local session cookie.
 
@@ -42,11 +42,14 @@ curl -X GET "https://YOUR-BACKEND.onrender.com/api/auth/me" \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN"
 ```
 
-Cookie-based browser requests from `https://task-pay.eu` require:
+Browser requests from `https://task-pay.eu` require:
 
 - `CORS_ORIGINS` including `https://task-pay.eu` and `https://www.task-pay.eu`
-- `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none`
-- `axios` `withCredentials: true` (already set in the frontend)
+- CORS preflight allowing the `Authorization` header
+- `COOKIE_SECURE=true` and `COOKIE_SAMESITE=none` for cookie fallback
+- `axios` `withCredentials: true` plus `Authorization: Bearer <session_token>` on API calls (already set in the frontend)
+
+The frontend stores `session_token` from `/api/auth/login` and `/api/auth/register` and sends it on later requests. This is required because the site (`task-pay.eu`) and API (`onrender.com`) are on different root domains, and mobile browsers such as iOS Safari block third-party cookies.
 
 ## Checklist
 
