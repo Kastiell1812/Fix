@@ -75,11 +75,12 @@
 }
 
 .gold-shimmer {
-  background: linear-gradient(90deg, #b8860b, #ffd700, #fff3b0, #ffd700, #b8860b);
+  background: linear-gradient(90deg, #8a5a00, #c99212, #f0c14b, #c99212, #8a5a00);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  -webkit-text-stroke: 0.35px #6b4300;
   animation: goldShimmer 2.4s linear infinite;
 }
 
@@ -292,6 +293,14 @@ html[data-theme="dark"] td {
   color: hsl(var(--foreground));
 }
 
+html[data-theme="dark"] .gold-shimmer,
+html[data-theme="dark"] .diamond-shimmer,
+html[data-theme="dark"] .font-bold.gold-shimmer,
+html[data-theme="dark"] .font-bold.diamond-shimmer {
+  color: transparent;
+  -webkit-text-stroke: 0;
+}
+
 html[data-theme="dark"] .text-rose-700,
 html[data-theme="dark"] .text-red-500,
 html[data-theme="dark"] .text-red-600,
@@ -408,8 +417,8 @@ html[data-theme="dark"] .hover\:bg-green-200:hover {
 .mascot-pixel-crown {
   position: absolute;
   left: 50%;
-  top: -10%;
-  width: 46%;
+  top: 3%;
+  width: 34%;
   height: auto;
   transform: translateX(-50%);
   image-rendering: pixelated;
