@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import "@/App.css";
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import "@/i18n";
 import axios from "axios";
@@ -8,66 +8,27 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Toaster, toast } from "sonner";
 
 // Icons from lucide-react
-import { 
+import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, Star, Sparkles, Globe, Plus, MessageCircle, Phone,
-  Pause, Play, Trash2
+  ChevronRight, Star, Sparkles, Globe, Plus, Phone
 } from "lucide-react";
+import AdminDashboard from "./pages/AdminDashboard";
+import { AuthContext, useAuth } from "./auth";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const API = `${BACKEND_URL}/api`;
 
 // Configure axios
 axios.defaults.withCredentials = true;
 
-// ==================== CONTEXT ====================
-import { createContext, useContext } from "react";
+export { useAuth };
 
-const AuthContext = createContext(null);
-
-export const useAuth = () => useContext(AuthContext);
-
-// ==================== AUTH CALLBACK ====================
-const AuthCallback = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const hasProcessed = useRef(false);
-
-  useEffect(() => {
-    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-    if (hasProcessed.current) return;
-    hasProcessed.current = true;
-
-    const hash = location.hash;
-    const sessionIdMatch = hash.match(/session_id=([^&]+)/);
-    
-    if (sessionIdMatch) {
-      const sessionId = sessionIdMatch[1];
-      
-      axios.post(`${API}/auth/session`, { session_id: sessionId })
-        .then(response => {
-          navigate("/dashboard", { state: { user: response.data }, replace: true });
-        })
-        .catch(error => {
-          console.error("Auth error:", error);
-          toast.error("Błąd logowania");
-          navigate("/login", { replace: true });
-        });
-    } else {
-      navigate("/login", { replace: true });
-    }
-  }, [navigate, location]);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-[hsl(var(--background))]">
-      <div className="text-center">
-        <div className="w-16 h-16 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-        <p className="text-lg font-medium">Logowanie...</p>
-      </div>
-    </div>
-  );
-};
+const PageLoader = () => (
+  <div className="min-h-screen flex items-center justify-center bg-[hsl(var(--background))]">
+    <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
+  </div>
+);
 
 // ==================== PROTECTED ROUTE ====================
 const ProtectedRoute = ({ children }) => {
@@ -95,11 +56,7 @@ const ProtectedRoute = ({ children }) => {
   }, [navigate, location]);
 
   if (isAuthenticated === null) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[hsl(var(--background))]">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (!isAuthenticated) return null;
@@ -132,6 +89,17 @@ const AdminRoute = ({ children }) => {
 const LanguageSelector = () => {
   const { i18n } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    const handleClick = (event) => {
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   const changeLanguage = (lng) => {
     i18n.changeLanguage(lng);
@@ -140,31 +108,32 @@ const LanguageSelector = () => {
   };
 
   return (
-    <div className="relative">
+    <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-black bg-white hover:bg-gray-50 transition-colors"
         data-testid="language-selector"
+        aria-expanded={isOpen}
       >
         <Globe className="w-4 h-4" />
         <span className="font-medium">{i18n.language === "pl" ? "PL" : "UA"}</span>
       </button>
-      
+
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-32 bg-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] overflow-hidden z-50">
+        <div className="absolute right-0 mt-2 w-40 bg-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] overflow-hidden z-50">
           <button
             onClick={() => changeLanguage("pl")}
             className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "pl" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
             data-testid="lang-pl"
           >
-            🇵🇱 Polski
+            Polski
           </button>
           <button
             onClick={() => changeLanguage("ua")}
             className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "ua" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
             data-testid="lang-ua"
           >
-            🇺🇦 Українська
+            Українська
           </button>
         </div>
       )}
@@ -177,6 +146,7 @@ const Navigation = () => {
   const { t } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -200,25 +170,27 @@ const Navigation = () => {
     navItems.push({ to: "/admin", icon: Shield, label: t("nav.admin") });
   }
 
+  const isActive = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
+
   return (
     <nav className="bg-white border-b-2 border-black sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/dashboard" className="flex items-center gap-2">
+        <div className="flex items-center justify-between h-16 gap-3">
+          <Link to="/dashboard" className="flex items-center gap-2 shrink-0">
             <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
             <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
           </Link>
 
-          {/* Desktop Navigation */}
-          <div className="hidden md:flex items-center gap-2">
+          <div className="hidden lg:flex items-center gap-1 min-w-0">
             {navItems.map(item => (
               <Link
                 key={item.to}
                 to={item.to}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl hover:bg-[hsl(var(--primary)/0.2)] transition-colors font-medium"
+                className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-colors font-medium text-sm ${
+                  isActive(item.to) ? "bg-[hsl(var(--primary)/0.35)]" : "hover:bg-[hsl(var(--primary)/0.2)]"
+                }`}
                 data-testid={`nav-${item.to.slice(1)}`}
               >
                 <item.icon className="w-4 h-4" />
@@ -227,45 +199,41 @@ const Navigation = () => {
             ))}
           </div>
 
-          {/* Right side */}
-          <div className="flex items-center gap-3">
-            {/* Points Badge */}
-            <div className="hidden sm:flex items-center gap-2 px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 sm:px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl">
               <Star className="w-4 h-4" />
-              <span className="font-bold">{user?.points || 0} pkt</span>
+              <span className="font-bold text-sm sm:text-base">{user?.points || 0} pkt</span>
             </div>
 
             <LanguageSelector />
 
-            {/* Logout */}
             <button
               onClick={handleLogout}
-              className="hidden md:flex items-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+              className="hidden lg:flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors"
               data-testid="logout-btn"
             >
               <LogOut className="w-4 h-4" />
               {t("nav.logout")}
             </button>
 
-            {/* Mobile menu button */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl border-2 border-black"
+              className="lg:hidden p-2 rounded-xl border-2 border-black"
               data-testid="mobile-menu-btn"
+              aria-label="Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
-        {/* Mobile Navigation */}
         <AnimatePresence>
           {mobileMenuOpen && (
             <motion.div
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="md:hidden overflow-hidden border-t-2 border-black"
+              className="lg:hidden overflow-hidden border-t-2 border-black"
             >
               <div className="py-4 space-y-2">
                 {navItems.map(item => (
@@ -273,7 +241,9 @@ const Navigation = () => {
                     key={item.to}
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-[hsl(var(--primary)/0.2)] transition-colors"
+                    className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-colors ${
+                      isActive(item.to) ? "bg-[hsl(var(--primary)/0.35)]" : "hover:bg-[hsl(var(--primary)/0.2)]"
+                    }`}
                   >
                     <item.icon className="w-5 h-5" />
                     {item.label}
@@ -295,6 +265,88 @@ const Navigation = () => {
   );
 };
 
+const AppFooter = () => {
+  return (
+    <footer className="bg-white border-t-2 border-black mt-auto">
+      <div className="max-w-7xl mx-auto px-4 py-8">
+        <div className="grid md:grid-cols-3 gap-8">
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
+                <Sparkles className="w-6 h-6" />
+              </div>
+              <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+            </div>
+            <p className="text-gray-600 text-sm">
+              Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
+            </p>
+          </div>
+
+          <div>
+            <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
+            <div className="space-y-3">
+              <a
+                href="https://instagram.com/stroibat_channel"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
+              >
+                <Instagram className="w-5 h-5" />
+                <span>@stroibat_channel</span>
+              </a>
+              <a
+                href="https://t.me/stroibat_channel"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
+              >
+                <Send className="w-5 h-5" />
+                <span>@stroibat_channel</span>
+              </a>
+              <a
+                href="https://wa.me/48507771305"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
+              >
+                <Phone className="w-5 h-5" />
+                <span>+48 507 771 305</span>
+              </a>
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
+            <p className="text-gray-600 text-sm mb-2">
+              Akceptujemy płatności przez Revolut:
+            </p>
+            <a
+              href="https://revolut.me/valent59m2"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
+            >
+              revolut.me/valent59m2
+            </a>
+          </div>
+        </div>
+
+        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
+          © {new Date().getFullYear()} TaskPay. Wszystkie prawa zastrzeżone.
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+const AppShell = ({ children }) => (
+  <div className="min-h-screen bg-[hsl(var(--background))] flex flex-col">
+    <Navigation />
+    <div className="flex-1">{children}</div>
+    <AppFooter />
+  </div>
+);
+
 // ==================== PAGES ====================
 
 // Landing Page
@@ -306,18 +358,18 @@ const LandingPage = () => {
     <div className="min-h-screen bg-[hsl(var(--background))]">
       {/* Header */}
       <header className="border-b-2 border-black bg-white">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
+        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center shrink-0">
               <Sparkles className="w-6 h-6" />
             </div>
             <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <LanguageSelector />
             <button
               onClick={() => navigate("/login")}
-              className="px-6 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-semibold btn-kawaii"
+              className="px-4 sm:px-6 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-semibold btn-kawaii"
               data-testid="login-btn"
             >
               {t("auth.login")}
@@ -327,28 +379,36 @@ const LandingPage = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="py-16 md:py-24 px-4">
+      <section className="py-12 md:py-24 px-4">
         <div className="max-w-7xl mx-auto">
-          <div className="grid md:grid-cols-2 gap-12 items-center">
+          <div className="grid md:grid-cols-2 gap-10 md:gap-12 items-center">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
             >
-              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold font-[Fredoka] leading-tight mb-6">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold font-[Fredoka] leading-tight mb-6">
                 {t("landing.hero")}
               </h1>
               <p className="text-lg md:text-xl text-gray-600 mb-8">
                 {t("landing.subtitle")}
               </p>
-              <button
-                onClick={() => navigate("/register")}
-                className="px-8 py-4 bg-[hsl(var(--primary))] border-2 border-black rounded-2xl font-bold text-lg btn-kawaii flex items-center gap-2"
-                data-testid="get-started-btn"
-              >
-                {t("landing.getStarted")}
-                <ChevronRight className="w-5 h-5" />
-              </button>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={() => navigate("/register")}
+                  className="px-8 py-4 bg-[hsl(var(--primary))] border-2 border-black rounded-2xl font-bold text-lg btn-kawaii flex items-center justify-center gap-2"
+                  data-testid="get-started-btn"
+                >
+                  {t("landing.getStarted")}
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <button
+                  onClick={() => navigate("/login")}
+                  className="px-8 py-4 bg-white border-2 border-black rounded-2xl font-bold text-lg btn-kawaii"
+                >
+                  {t("auth.login")}
+                </button>
+              </div>
             </motion.div>
 
             <motion.div
@@ -357,19 +417,18 @@ const LandingPage = () => {
               transition={{ duration: 0.6, delay: 0.2 }}
               className="relative"
             >
-              <div className="card-kawaii p-6 bg-white">
+              <div className="card-kawaii p-4 sm:p-6 bg-white">
                 <img
                   src="https://images.pexels.com/photos/16887187/pexels-photo-16887187.png"
-                  alt="Hero"
-                  className="w-full h-64 object-cover rounded-xl border-2 border-black"
+                  alt="TaskPay"
+                  className="w-full h-56 sm:h-64 object-cover rounded-xl border-2 border-black"
                 />
               </div>
-              {/* Floating elements */}
-              <div className="absolute -top-4 -right-4 w-20 h-20 bg-[hsl(var(--secondary))] rounded-2xl border-2 border-black flex items-center justify-center animate-float">
-                <Youtube className="w-10 h-10 text-red-500" />
+              <div className="absolute -top-3 -right-2 sm:-top-4 sm:-right-4 w-14 h-14 sm:w-20 sm:h-20 bg-[hsl(var(--secondary))] rounded-2xl border-2 border-black flex items-center justify-center animate-float">
+                <Youtube className="w-7 h-7 sm:w-10 sm:h-10 text-red-500" />
               </div>
-              <div className="absolute -bottom-4 -left-4 w-16 h-16 bg-[hsl(var(--accent))] rounded-2xl border-2 border-black flex items-center justify-center animate-float" style={{ animationDelay: "0.5s" }}>
-                <Instagram className="w-8 h-8 text-pink-500" />
+              <div className="absolute -bottom-3 -left-2 sm:-bottom-4 sm:-left-4 w-12 h-12 sm:w-16 sm:h-16 bg-[hsl(var(--accent))] rounded-2xl border-2 border-black flex items-center justify-center animate-float" style={{ animationDelay: "0.5s" }}>
+                <Instagram className="w-6 h-6 sm:w-8 sm:h-8 text-pink-500" />
               </div>
             </motion.div>
           </div>
@@ -494,7 +553,7 @@ const LandingPage = () => {
           </div>
 
           <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
-            © 2024 TaskPay. Wszystkie prawa zastrzeżone.
+            © {new Date().getFullYear()} TaskPay. Wszystkie prawa zastrzeżone.
           </div>
         </div>
       </footer>
@@ -518,16 +577,16 @@ const LoginPage = () => {
       const response = await axios.post(`${API}/auth/login`, { email, password });
       navigate("/dashboard", { state: { user: response.data } });
     } catch (error) {
-      toast.error(t("auth.invalidCredentials"));
+      const status = error.response?.status;
+      const errorDetail = error.response?.data?.detail;
+      if (status === 401) {
+        toast.error(t("auth.invalidCredentials"));
+      } else {
+        toast.error(typeof errorDetail === "string" ? errorDetail : t("auth.invalidCredentials"));
+      }
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleGoogleLogin = () => {
-    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-    const redirectUrl = window.location.origin + "/dashboard";
-    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
   };
 
   return (
@@ -537,11 +596,17 @@ const LoginPage = () => {
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
-        <div className="card-kawaii p-8 bg-white">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-[hsl(var(--primary))] rounded-2xl border-2 border-black flex items-center justify-center mx-auto mb-4">
-              <Sparkles className="w-10 h-10" />
-            </div>
+        <div className="card-kawaii p-6 sm:p-8 bg-white">
+          <div className="flex items-center justify-between mb-6">
+            <Link to="/" className="flex items-center gap-2">
+              <span className="inline-flex w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black items-center justify-center">
+                <Sparkles className="w-6 h-6" />
+              </span>
+              <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+            </Link>
+            <LanguageSelector />
+          </div>
+          <div className="text-center mb-6">
             <h1 className="text-2xl font-bold font-[Fredoka]">{t("auth.login")}</h1>
           </div>
 
@@ -578,29 +643,9 @@ const LoginPage = () => {
             </button>
           </form>
 
-          <div className="my-6 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gray-300"></div>
-            <span className="text-gray-500 text-sm">{t("auth.or")}</span>
-            <div className="flex-1 h-px bg-gray-300"></div>
-          </div>
-
-          <button
-            onClick={handleGoogleLogin}
-            className="w-full py-3 bg-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-3"
-            data-testid="google-login-btn"
-          >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-            {t("auth.continueWithGoogle")}
-          </button>
-
           <p className="text-center mt-6 text-gray-600">
             {t("auth.noAccount")}{" "}
-            <Link to="/register" className="text-[hsl(var(--primary))] font-semibold hover:underline" data-testid="register-link">
+            <Link to="/register" className="text-rose-700 font-semibold hover:underline" data-testid="register-link">
               {t("auth.register")}
             </Link>
           </p>
@@ -639,12 +684,6 @@ const RegisterPage = () => {
     }
   };
 
-  const handleGoogleLogin = () => {
-    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
-    const redirectUrl = window.location.origin + "/dashboard";
-    window.location.href = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
-  };
-
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] flex items-center justify-center p-4">
       <motion.div
@@ -652,11 +691,17 @@ const RegisterPage = () => {
         animate={{ opacity: 1, y: 0 }}
         className="w-full max-w-md"
       >
-        <div className="card-kawaii p-8 bg-white">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-[hsl(var(--secondary))] rounded-2xl border-2 border-black flex items-center justify-center mx-auto mb-4">
-              <User className="w-10 h-10" />
-            </div>
+        <div className="card-kawaii p-6 sm:p-8 bg-white">
+          <div className="flex items-center justify-between mb-6">
+            <Link to="/" className="flex items-center gap-2">
+              <span className="inline-flex w-10 h-10 bg-[hsl(var(--secondary))] rounded-xl border-2 border-black items-center justify-center">
+                <User className="w-6 h-6" />
+              </span>
+              <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+            </Link>
+            <LanguageSelector />
+          </div>
+          <div className="text-center mb-6">
             <h1 className="text-2xl font-bold font-[Fredoka]">{t("auth.register")}</h1>
           </div>
 
@@ -716,29 +761,9 @@ const RegisterPage = () => {
             </button>
           </form>
 
-          <div className="my-6 flex items-center gap-4">
-            <div className="flex-1 h-px bg-gray-300"></div>
-            <span className="text-gray-500 text-sm">{t("auth.or")}</span>
-            <div className="flex-1 h-px bg-gray-300"></div>
-          </div>
-
-          <button
-            onClick={handleGoogleLogin}
-            className="w-full py-3 bg-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-3"
-            data-testid="google-register-btn"
-          >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-            {t("auth.continueWithGoogle")}
-          </button>
-
           <p className="text-center mt-6 text-gray-600">
             {t("auth.hasAccount")}{" "}
-            <Link to="/login" className="text-[hsl(var(--primary))] font-semibold hover:underline" data-testid="login-link">
+            <Link to="/login" className="text-rose-700 font-semibold hover:underline" data-testid="login-link">
               {t("auth.login")}
             </Link>
           </p>
@@ -788,18 +813,12 @@ const DashboardPage = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]" data-testid="dashboard-page">
-      <Navigation />
-      
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <AppShell>
+      <main className="max-w-7xl mx-auto px-4 py-8" data-testid="dashboard-page">
         {/* Welcome Section */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -849,7 +868,7 @@ const DashboardPage = () => {
                     <div className={`w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center platform-${task.platform}`}>
                       {getPlatformIcon(task.platform)}
                     </div>
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                       <h3 className="font-semibold">{task.title}</h3>
                       <p className="text-sm text-gray-500">{t(`tasks.platforms.${task.platform}`)}</p>
                     </div>
@@ -910,7 +929,7 @@ const DashboardPage = () => {
           </motion.div>
         </div>
       </main>
-    </div>
+    </AppShell>
   );
 };
 
@@ -942,18 +961,12 @@ const TasksPage = () => {
   const filteredTasks = filter === "all" ? tasks : tasks.filter(t => t.platform === filter);
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]" data-testid="tasks-page">
-      <Navigation />
-      
-      <main className="max-w-7xl mx-auto px-4 py-8">
+    <AppShell>
+      <main className="max-w-7xl mx-auto px-4 py-8" data-testid="tasks-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("nav.tasks")}</h1>
 
         {/* Filters */}
@@ -1008,7 +1021,7 @@ const TasksPage = () => {
           <p className="text-center text-gray-500 py-12">{t("dashboard.noTasks")}</p>
         )}
       </main>
-    </div>
+    </AppShell>
   );
 };
 
@@ -1067,20 +1080,14 @@ const TaskDetailPage = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   if (!task) return null;
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]" data-testid="task-detail-page">
-      <Navigation />
-      
-      <main className="max-w-3xl mx-auto px-4 py-8">
+    <AppShell>
+      <main className="max-w-3xl mx-auto px-4 py-8" data-testid="task-detail-page">
         <button
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-gray-600 hover:text-black mb-6"
@@ -1091,17 +1098,17 @@ const TaskDetailPage = () => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="card-kawaii p-8 bg-white"
+          className="card-kawaii p-5 sm:p-8 bg-white"
         >
-          <div className="flex items-start gap-4 mb-6">
-            <div className={`w-16 h-16 rounded-xl border-2 border-black flex items-center justify-center platform-${task.platform}`}>
+          <div className="flex flex-col sm:flex-row sm:items-start gap-4 mb-6">
+            <div className={`w-16 h-16 rounded-xl border-2 border-black flex items-center justify-center platform-${task.platform} shrink-0`}>
               {getPlatformIcon(task.platform)}
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <h1 className="text-2xl font-bold font-[Fredoka]">{task.title}</h1>
               <p className="text-gray-500">{t(`tasks.platforms.${task.platform}`)}</p>
             </div>
-            <span className="px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl font-bold text-lg">
+            <span className="self-start px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl font-bold text-lg">
               +{task.reward_points} pkt
             </span>
           </div>
@@ -1161,7 +1168,7 @@ const TaskDetailPage = () => {
           </div>
         </motion.div>
       </main>
-    </div>
+    </AppShell>
   );
 };
 
@@ -1231,18 +1238,12 @@ const WithdrawalsPage = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]" data-testid="withdrawals-page">
-      <Navigation />
-      
-      <main className="max-w-3xl mx-auto px-4 py-8">
+    <AppShell>
+      <main className="max-w-3xl mx-auto px-4 py-8" data-testid="withdrawals-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("withdrawals.title")}</h1>
 
         {/* Balance Card */}
@@ -1269,7 +1270,7 @@ const WithdrawalsPage = () => {
           {!user?.payout_method && (
             <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-xl mb-4">
               <p className="text-yellow-700">{t("withdrawals.setPayoutFirst")}</p>
-              <Link to="/profile" className="text-[hsl(var(--primary))] font-semibold hover:underline">
+              <Link to="/profile" className="text-rose-700 font-semibold hover:underline">
                 Przejdź do profilu →
               </Link>
             </div>
@@ -1370,7 +1371,7 @@ const WithdrawalsPage = () => {
           )}
         </motion.div>
       </main>
-    </div>
+    </AppShell>
   );
 };
 
@@ -1424,16 +1425,14 @@ const ProfilePage = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))]" data-testid="profile-page">
-      <Navigation />
-      
-      <main className="max-w-2xl mx-auto px-4 py-8">
+    <AppShell>
+      <main className="max-w-2xl mx-auto px-4 py-8" data-testid="profile-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("profile.title")}</h1>
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="card-kawaii p-8 bg-white"
+          className="card-kawaii p-5 sm:p-8 bg-white"
         >
           <form onSubmit={handleSubmit} className="space-y-6">
             <div>
@@ -1471,7 +1470,7 @@ const ProfilePage = () => {
             <div className="border-t-2 border-gray-200 pt-6">
               <h2 className="text-lg font-bold font-[Fredoka] mb-4">{t("profile.payoutMethod")}</h2>
               
-              <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
                 {["blik", "paypal", "revolut"].map(method => (
                   <button
                     key={method}
@@ -1515,88 +1514,7 @@ const ProfilePage = () => {
           </form>
         </motion.div>
       </main>
-    </div>
-  );
-};
-
-// Import useParams for TaskDetailPage
-import { useParams } from "react-router-dom";
-
-// ==================== FOOTER ====================
-const Footer = () => {
-  return (
-    <footer className="bg-white border-t-2 border-black mt-auto">
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="grid md:grid-cols-3 gap-8">
-          {/* Logo & Description */}
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
-                <Sparkles className="w-6 h-6" />
-              </div>
-              <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
-            </div>
-            <p className="text-gray-600 text-sm">
-              Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
-            </p>
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
-            <div className="space-y-3">
-              <a
-                href="https://instagram.com/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
-              >
-                <Instagram className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://t.me/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
-              >
-                <Send className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://wa.me/48507771305"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
-              >
-                <Phone className="w-5 h-5" />
-                <span>+48 507 771 305</span>
-              </a>
-            </div>
-          </div>
-
-          {/* Payment */}
-          <div>
-            <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
-            <p className="text-gray-600 text-sm mb-2">
-              Akceptujemy płatności przez Revolut:
-            </p>
-            <a
-              href="https://revolut.me/valent59m2"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
-            >
-              revolut.me/valent59m2
-            </a>
-          </div>
-        </div>
-
-        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
-          © 2024 TaskPay. Wszystkie prawa zastrzeżone.
-        </div>
-      </div>
-    </footer>
+    </AppShell>
   );
 };
 
@@ -1703,18 +1621,12 @@ const AddTaskPage = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--background))] flex flex-col" data-testid="add-task-page">
-      <Navigation />
-      
-      <main className="flex-1 max-w-4xl mx-auto px-4 py-8 w-full">
+    <AppShell>
+      <main className="max-w-4xl mx-auto px-4 py-8 w-full" data-testid="add-task-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-2">{t("addTask.title")}</h1>
         <p className="text-gray-600 mb-8">{t("addTask.subtitle")}</p>
 
@@ -1780,7 +1692,7 @@ const AddTaskPage = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">Nagroda za wykonanie (pkt)</label>
                   <input
@@ -1810,26 +1722,29 @@ const AddTaskPage = () => {
               {/* Payment Instructions */}
               <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl">
                 <h3 className="font-bold mb-3">Instrukcja płatności:</h3>
-                
-                {/* Step 1 - Copy nickname */}
-                <div className="flex items-center gap-2 mb-3 p-3 bg-white rounded-lg border-2 border-gray-200">
-                  <span className="text-2xl font-bold text-gray-400">1.</span>
-                  <span className="text-sm">Skopiuj swój nick:</span>
-                  <code className="flex-1 font-mono bg-gray-100 px-3 py-2 rounded border text-center font-bold">
-                    @{user?.nickname || "twoj_nick"}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(`@${user?.nickname || "twoj_nick"}`);
-                      toast.success("Nick skopiowany!");
-                    }}
-                    className="px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600 flex items-center gap-1"
-                    data-testid="copy-nick-btn"
-                  >
-                    <Check className="w-4 h-4" />
-                    Kopiuj
-                  </button>
+
+                <div className="mb-3 p-3 bg-white rounded-lg border-2 border-gray-200">
+                  <p className="text-sm mb-2">
+                    <span className="text-lg font-bold text-gray-400 mr-2">1.</span>
+                    Skopiuj swój nick:
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <span className="flex-1 min-w-0 font-mono bg-gray-100 px-3 py-2 rounded border text-center font-bold whitespace-nowrap overflow-hidden text-ellipsis">
+                      @{user?.nickname || "twoj_nick"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`@${user?.nickname || "twoj_nick"}`);
+                        toast.success("Nick skopiowany!");
+                      }}
+                      className="shrink-0 px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600 flex items-center justify-center gap-1"
+                      data-testid="copy-nick-btn"
+                    >
+                      <Check className="w-4 h-4" />
+                      Kopiuj
+                    </button>
+                  </div>
                 </div>
 
                 {/* Step 2 - Pay */}
@@ -1889,7 +1804,7 @@ const AddTaskPage = () => {
             transition={{ delay: 0.1 }}
           >
             {/* Tabs */}
-            <div className="flex gap-2 mb-4">
+            <div className="flex flex-wrap gap-2 mb-4">
               <button
                 onClick={() => setActiveTab("tasks")}
                 className={`px-4 py-2 rounded-xl border-2 border-black font-semibold ${
@@ -1946,7 +1861,7 @@ const AddTaskPage = () => {
                           </div>
                           
                           {/* Actions */}
-                          <div className="flex gap-2">
+                          <div className="flex flex-col sm:flex-row gap-2">
                             <button
                               onClick={() => handlePauseTask(task.task_id)}
                               className={`px-3 py-2 rounded-lg font-semibold text-sm border-2 border-black ${
@@ -2009,24 +1924,30 @@ const AddTaskPage = () => {
           </motion.div>
         </div>
       </main>
+    </AppShell>
+  );
+};
 
-      <Footer />
+const NotFoundPage = () => {
+  const navigate = useNavigate();
+  return (
+    <div className="min-h-screen bg-[hsl(var(--background))] flex items-center justify-center p-4">
+      <div className="card-kawaii p-8 bg-white text-center max-w-md w-full">
+        <h1 className="text-3xl font-bold font-[Fredoka] mb-3">404</h1>
+        <p className="text-gray-600 mb-6">Ta strona nie istnieje.</p>
+        <button
+          onClick={() => navigate("/")}
+          className="px-6 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii"
+        >
+          Wróć na stronę główną
+        </button>
+      </div>
     </div>
   );
 };
 
-// Admin pages will be in separate file due to size
-import AdminDashboard from "./pages/AdminDashboard";
-
 // ==================== APP ROUTER ====================
 function AppRouter() {
-  const location = useLocation();
-  
-  // Check URL fragment for session_id - synchronous check prevents race conditions
-  if (location.hash?.includes("session_id=")) {
-    return <AuthCallback />;
-  }
-
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
@@ -2039,6 +1960,7 @@ function AppRouter() {
       <Route path="/withdrawals" element={<ProtectedRoute><WithdrawalsPage /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
       <Route path="/admin/*" element={<ProtectedRoute><AdminRoute><AdminDashboard /></AdminRoute></ProtectedRoute>} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -2046,7 +1968,7 @@ function AppRouter() {
 function App() {
   return (
     <div>
-      <Toaster position="top-right" richColors />
+      <Toaster position="top-right" richColors toastOptions={{ style: { fontFamily: "Nunito, sans-serif" } }} />
       <BrowserRouter>
         <AppRouter />
       </BrowserRouter>

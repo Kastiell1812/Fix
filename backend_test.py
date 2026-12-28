@@ -9,7 +9,8 @@ import tempfile
 import os
 
 class TaskPayAPITester:
-    def __init__(self, base_url="https://taskpay-20.preview.emergentagent.com"):
+    def __init__(self, base_url=None):
+        base_url = base_url or os.environ.get("BACKEND_URL", "http://localhost:8000")
         self.base_url = base_url
         self.api_url = f"{base_url}/api"
         self.session = requests.Session()  # Use session to handle cookies
@@ -153,8 +154,8 @@ class TaskPayAPITester:
             "auth/login",
             200,
             data={
-                "email": "admin@taskpay.pl",
-                "password": "admin123"
+                "email": os.environ.get("ADMIN_EMAIL", "admin@task-pay.eu"),
+                "password": os.environ.get("ADMIN_PASSWORD", "admin-test-pass")
             },
             use_admin=True  # Use admin session
         )
@@ -505,7 +506,8 @@ def main():
         "test_details": tester.test_results
     }
     
-    with open('/app/backend_test_results.json', 'w') as f:
+    results_path = os.environ.get("TEST_RESULTS_PATH", "backend_test_results.json")
+    with open(results_path, "w") as f:
         json.dump(results, f, indent=2)
     
     return 0 if success else 1

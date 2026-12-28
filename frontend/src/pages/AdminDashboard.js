@@ -1,23 +1,22 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Routes, Route, Link, useNavigate, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import axios from "axios";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { useAuth } from "../App";
 import {
   Users, ListTodo, Upload, Wallet, LayoutDashboard,
-  Plus, Edit, Trash2, Check, X, Eye, ChevronLeft,
-  Youtube, Music2, Instagram, Send, MapPin, Sparkles, Globe,
+  Plus, Edit, Trash2, Check, X, ChevronLeft,
+  Youtube, Music2, Instagram, Send, MapPin, Sparkles,
   FileText, Coins
 } from "lucide-react";
 
-const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const API = `${BACKEND_URL}/api`;
 
 // Admin Navigation
 const AdminNav = () => {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -38,13 +37,13 @@ const AdminNav = () => {
   return (
     <nav className="bg-white border-b-2 border-black sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex items-center justify-between h-16">
-          <div className="flex items-center gap-4">
-            <Link to="/dashboard" className="flex items-center gap-2 text-gray-600 hover:text-black">
+        <div className="flex items-center justify-between h-16 gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to="/dashboard" className="flex items-center gap-2 text-gray-600 hover:text-black shrink-0">
               <ChevronLeft className="w-5 h-5" />
               <span className="hidden sm:inline">Panel użytkownika</span>
             </Link>
-            <div className="h-6 w-px bg-gray-300"></div>
+            <div className="h-6 w-px bg-gray-300 hidden sm:block"></div>
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-red-100 rounded-lg border-2 border-black flex items-center justify-center">
                 <Sparkles className="w-5 h-5 text-red-500" />
@@ -53,45 +52,28 @@ const AdminNav = () => {
             </div>
           </div>
 
-          <div className="hidden md:flex items-center gap-1">
-            {navItems.map(item => (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`flex items-center gap-2 px-3 py-2 rounded-lg font-medium transition-colors ${
-                  isActive(item.to, item.exact)
-                    ? "bg-[hsl(var(--primary)/0.3)]"
-                    : "hover:bg-gray-100"
-                }`}
-                data-testid={`admin-nav-${item.to.split("/").pop() || "dashboard"}`}
-              >
-                <item.icon className="w-4 h-4" />
-                <span className="text-sm">{item.label}</span>
-              </Link>
-            ))}
-          </div>
-
           <button
             onClick={() => navigate("/dashboard")}
-            className="px-4 py-2 bg-gray-100 rounded-lg font-medium hover:bg-gray-200 transition-colors"
+            className="px-3 sm:px-4 py-2 bg-gray-100 border-2 border-black rounded-lg font-medium hover:bg-gray-200 transition-colors shrink-0"
           >
             Wyjdź
           </button>
         </div>
 
-        {/* Mobile Nav */}
-        <div className="md:hidden flex gap-1 pb-3 overflow-x-auto">
+        <div className="flex flex-wrap gap-1 pb-3">
           {navItems.map(item => (
             <Link
               key={item.to}
               to={item.to}
-              className={`flex items-center gap-2 px-3 py-2 rounded-lg font-medium whitespace-nowrap ${
+              title={item.label}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg font-medium transition-colors whitespace-nowrap ${
                 isActive(item.to, item.exact)
                   ? "bg-[hsl(var(--primary)/0.3)]"
-                  : "bg-gray-100"
+                  : "bg-gray-100 hover:bg-gray-50"
               }`}
+              data-testid={`admin-nav-${item.to.split("/").pop() || "dashboard"}`}
             >
-              <item.icon className="w-4 h-4" />
+              <item.icon className="w-4 h-4 shrink-0" />
               <span className="text-sm">{item.label}</span>
             </Link>
           ))}
@@ -244,7 +226,7 @@ const AdminTasks = () => {
 
   return (
     <div data-testid="admin-tasks">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <h1 className="text-3xl font-bold font-[Fredoka]">{t("admin.tasks")}</h1>
         <button
           onClick={() => {
@@ -263,15 +245,15 @@ const AdminTasks = () => {
       <div className="space-y-4">
         {tasks.map(task => (
           <div key={task.task_id} className="card-kawaii p-4 bg-white" data-testid={`admin-task-${task.task_id}`}>
-            <div className="flex items-center gap-4">
-              <div className={`w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center platform-${task.platform}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className={`w-12 h-12 rounded-xl border-2 border-black flex items-center justify-center platform-${task.platform} shrink-0`}>
                 {getPlatformIcon(task.platform)}
               </div>
-              <div className="flex-1">
+              <div className="flex-1 min-w-0">
                 <h3 className="font-bold">{task.title}</h3>
                 <p className="text-sm text-gray-500">{task.platform} • {task.reward_points} pkt</p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span className={`px-3 py-1 rounded-full text-sm ${task.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
                   {task.is_active ? "Aktywne" : "Nieaktywne"}
                 </span>
@@ -404,17 +386,17 @@ const AdminSubmissions = () => {
   const [filter, setFilter] = useState("pending");
   const [viewingImage, setViewingImage] = useState(null);
 
-  useEffect(() => {
-    fetchSubmissions();
-  }, [filter]);
-
-  const fetchSubmissions = () => {
+  const fetchSubmissions = useCallback(() => {
     setLoading(true);
     axios.get(`${API}/admin/submissions${filter ? `?status=${filter}` : ""}`)
       .then(res => setSubmissions(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    fetchSubmissions();
+  }, [fetchSubmissions]);
 
   const handleReview = async (submissionId, status) => {
     try {
@@ -439,7 +421,7 @@ const AdminSubmissions = () => {
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.submissions")}</h1>
 
       {/* Filters */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {["pending", "approved", "rejected", ""].map(status => (
           <button
             key={status}
@@ -460,14 +442,14 @@ const AdminSubmissions = () => {
         <div className="space-y-4">
           {submissions.map(sub => (
             <div key={sub.submission_id} className="card-kawaii p-4 bg-white" data-testid={`admin-submission-${sub.submission_id}`}>
-              <div className="flex items-start gap-4">
+              <div className="flex flex-col sm:flex-row items-start gap-4">
                 <img
                   src={`${BACKEND_URL}${sub.screenshot_url}`}
                   alt="Screenshot"
                   className="w-24 h-24 object-cover rounded-xl border-2 border-black cursor-pointer"
                   onClick={() => setViewingImage(`${BACKEND_URL}${sub.screenshot_url}`)}
                 />
-                <div className="flex-1">
+                <div className="flex-1 min-w-0">
                   <h3 className="font-bold">{sub.task_title}</h3>
                   <p className="text-sm text-gray-500">
                     @{sub.user_nickname} • {new Date(sub.created_at).toLocaleString()}
@@ -527,7 +509,6 @@ const AdminUsers = () => {
   const [pointsAmount, setPointsAmount] = useState("");
   const [pointsNote, setPointsNote] = useState("");
   const [showModal, setShowModal] = useState(false);
-  const [showActionsMenu, setShowActionsMenu] = useState(null);
 
   useEffect(() => {
     fetchUsers();
@@ -545,7 +526,6 @@ const AdminUsers = () => {
     setPointsAmount("");
     setPointsNote("");
     setShowModal(true);
-    setShowActionsMenu(null);
   };
 
   const handleBlockUser = async (userId) => {
@@ -557,7 +537,6 @@ const AdminUsers = () => {
       const errorMsg = error.response?.data?.detail;
       toast.error(typeof errorMsg === 'string' ? errorMsg : "Wystąpił błąd");
     }
-    setShowActionsMenu(null);
   };
 
   const handleAddPoints = async (e) => {
@@ -595,7 +574,7 @@ const AdminUsers = () => {
             <thead className="bg-gray-50 border-b-2 border-black">
               <tr>
                 <th className="px-4 py-3 text-left font-semibold">Nickname</th>
-                <th className="px-4 py-3 text-left font-semibold">Email</th>
+                <th className="px-4 py-3 text-left font-semibold">Wypłata</th>
                 <th className="px-4 py-3 text-left font-semibold">Punkty</th>
                 <th className="px-4 py-3 text-left font-semibold">IP</th>
                 <th className="px-4 py-3 text-left font-semibold">Status</th>
@@ -613,7 +592,7 @@ const AdminUsers = () => {
                     {user.payout_method ? `${user.payout_method}: ${user.payout_details}` : "-"}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold">
+                    <span className="inline-flex whitespace-nowrap px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold">
                       {user.points} pkt
                     </span>
                   </td>
@@ -638,47 +617,36 @@ const AdminUsers = () => {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <div className="relative">
+                    <div className="flex flex-wrap gap-2">
                       <button
-                        onClick={() => setShowActionsMenu(showActionsMenu === user.user_id ? null : user.user_id)}
-                        className="flex items-center gap-2 px-3 py-2 bg-gray-100 border-2 border-black rounded-lg font-semibold text-sm hover:bg-gray-200"
+                        onClick={() => openPointsModal(user)}
+                        className="inline-flex items-center gap-2 px-3 py-2 bg-gray-100 border-2 border-black rounded-lg font-semibold text-sm hover:bg-gray-200 whitespace-nowrap"
                         data-testid={`actions-${user.user_id}`}
                       >
-                        Akcje ▼
+                        <Coins className="w-4 h-4" />
+                        Punkty
                       </button>
-                      
-                      {showActionsMenu === user.user_id && (
-                        <div className="absolute right-0 mt-2 w-48 bg-white border-2 border-black rounded-xl shadow-lg z-50">
-                          <button
-                            onClick={() => openPointsModal(user)}
-                            className="w-full px-4 py-2 text-left hover:bg-gray-100 flex items-center gap-2"
-                          >
-                            <Coins className="w-4 h-4" />
-                            Zarządzaj punktami
-                          </button>
-                          {user.role !== "admin" && (
-                            <button
-                              onClick={() => handleBlockUser(user.user_id)}
-                              className={`w-full px-4 py-2 text-left flex items-center gap-2 ${
-                                user.is_blocked 
-                                  ? "hover:bg-green-100 text-green-700" 
-                                  : "hover:bg-red-100 text-red-700"
-                              }`}
-                            >
-                              {user.is_blocked ? (
-                                <>
-                                  <Check className="w-4 h-4" />
-                                  Odblokuj
-                                </>
-                              ) : (
-                                <>
-                                  <X className="w-4 h-4" />
-                                  Zablokuj
-                                </>
-                              )}
-                            </button>
+                      {user.role !== "admin" && (
+                        <button
+                          onClick={() => handleBlockUser(user.user_id)}
+                          className={`inline-flex items-center gap-2 px-3 py-2 border-2 border-black rounded-lg font-semibold text-sm whitespace-nowrap ${
+                            user.is_blocked
+                              ? "bg-green-100 text-green-700 hover:bg-green-200"
+                              : "bg-red-100 text-red-700 hover:bg-red-200"
+                          }`}
+                        >
+                          {user.is_blocked ? (
+                            <>
+                              <Check className="w-4 h-4" />
+                              Odblokuj
+                            </>
+                          ) : (
+                            <>
+                              <X className="w-4 h-4" />
+                              Zablokuj
+                            </>
                           )}
-                        </div>
+                        </button>
                       )}
                     </div>
                   </td>
@@ -763,17 +731,17 @@ const AdminTaskRequests = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("pending");
 
-  useEffect(() => {
-    fetchRequests();
-  }, [filter]);
-
-  const fetchRequests = () => {
+  const fetchRequests = useCallback(() => {
     setLoading(true);
     axios.get(`${API}/admin/task-requests${filter ? `?status=${filter}` : ""}`)
       .then(res => setRequests(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    fetchRequests();
+  }, [fetchRequests]);
 
   const handleReview = async (requestId, status) => {
     try {
@@ -820,7 +788,7 @@ const AdminTaskRequests = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {["pending", "approved", "rejected", ""].map(status => (
           <button
             key={status}
@@ -841,12 +809,12 @@ const AdminTaskRequests = () => {
         <div className="space-y-4">
           {requests.map(req => (
             <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`admin-task-request-${req.request_id}`}>
-              <div className="flex items-start gap-4">
-                <div className={`w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center platform-${req.platform}`}>
+              <div className="flex flex-col sm:flex-row items-start gap-4">
+                <div className={`w-14 h-14 rounded-xl border-2 border-black flex items-center justify-center platform-${req.platform} shrink-0`}>
                   {getPlatformIcon(req.platform)}
                 </div>
-                <div className="flex-1">
-                  <div className="flex items-start justify-between mb-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-2">
                     <div>
                       <h3 className="font-bold text-lg">{req.title}</h3>
                       <p className="text-sm text-gray-500">
@@ -887,7 +855,7 @@ const AdminTaskRequests = () => {
               </div>
               
               {req.status === "pending" && (
-                <div className="flex gap-2 mt-4 pt-4 border-t border-gray-200">
+                <div className="flex flex-col sm:flex-row gap-2 mt-4 pt-4 border-t border-gray-200">
                   <button
                     onClick={() => handleReview(req.request_id, "approved")}
                     className="flex-1 py-2 bg-green-100 text-green-700 rounded-xl font-semibold hover:bg-green-200 flex items-center justify-center gap-2"
@@ -921,17 +889,17 @@ const AdminWithdrawals = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("pending");
 
-  useEffect(() => {
-    fetchWithdrawals();
-  }, [filter]);
-
-  const fetchWithdrawals = () => {
+  const fetchWithdrawals = useCallback(() => {
     setLoading(true);
     axios.get(`${API}/admin/withdrawals${filter ? `?status=${filter}` : ""}`)
       .then(res => setWithdrawals(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  };
+  }, [filter]);
+
+  useEffect(() => {
+    fetchWithdrawals();
+  }, [fetchWithdrawals]);
 
   const handleUpdate = async (withdrawalId, status) => {
     try {
@@ -956,7 +924,7 @@ const AdminWithdrawals = () => {
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.withdrawals")}</h1>
 
       {/* Filters */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {["pending", "completed", "rejected", ""].map(status => (
           <button
             key={status}
@@ -977,15 +945,15 @@ const AdminWithdrawals = () => {
         <div className="space-y-4">
           {withdrawals.map(wd => (
             <div key={wd.withdrawal_id} className="card-kawaii p-4 bg-white" data-testid={`admin-withdrawal-${wd.withdrawal_id}`}>
-              <div className="flex items-center gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-1">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-3 mb-1">
                     <span className="text-2xl font-bold font-[Fredoka]">{wd.amount} PLN</span>
                     <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${wd.status}`}>
                       {t(`withdrawals.status.${wd.status}`)}
                     </span>
                   </div>
-                  <p className="text-gray-600">
+                  <p className="text-gray-600 break-all">
                     @{wd.user_nickname} • {wd.payout_method}: {wd.payout_details}
                   </p>
                   <p className="text-sm text-gray-400">
@@ -993,7 +961,7 @@ const AdminWithdrawals = () => {
                   </p>
                 </div>
                 {wd.status === "pending" && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button
                       onClick={() => handleUpdate(wd.withdrawal_id, "completed")}
                       className="px-4 py-2 bg-green-100 text-green-600 rounded-xl font-semibold hover:bg-green-200"
@@ -1024,7 +992,7 @@ export default function AdminDashboard() {
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
       <AdminNav />
-      <main className="max-w-7xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-4 py-6 sm:py-8">
         <Routes>
           <Route index element={<AdminOverview />} />
           <Route path="task-requests" element={<AdminTaskRequests />} />
