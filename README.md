@@ -1,6 +1,6 @@
 # TaskPay
 
-TaskPay is a Polish/Ukrainian rewards site. Users complete social-media tasks, upload screenshot proof, earn points (1 point = 1 PLN), and request payouts. Advertisers can submit paid task requests. Admins review submissions, task requests, users, and withdrawals.
+TaskPay is a Polish/English rewards site. Users complete social-media tasks, upload screenshot proof, earn points (1 point = 1 PLN), and request BLIK payouts. Users can create paid tasks with points or BLIK. Staff roles include tester, influencer, admin, and owner.
 
 The production site is **https://task-pay.eu** (also **https://www.task-pay.eu**).
 

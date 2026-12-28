@@ -11,11 +11,13 @@ import { Toaster, toast } from "sonner";
 import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, Star, Sparkles, Globe, Plus, Phone
+  ChevronRight, Star, Sparkles, Globe, Plus, Phone, Facebook
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
+import TermsPage from "./pages/TermsPage";
 import { AuthContext, useAuth } from "./auth";
 import { API, clearSessionToken, consumeAuthResponse, getSessionToken } from "./api";
+import { PLATFORMS, isStaffRole } from "./catalog";
 
 export { useAuth };
 
@@ -24,6 +26,40 @@ const PageLoader = () => (
     <div className="w-12 h-12 border-4 border-[hsl(var(--primary))] border-t-transparent rounded-full animate-spin"></div>
   </div>
 );
+
+const platformIcon = (platform, className = "w-5 h-5") => {
+  const icons = {
+    youtube: <Youtube className={className} />,
+    tiktok: <Music2 className={className} />,
+    instagram: <Instagram className={className} />,
+    telegram: <Send className={className} />,
+    facebook: <Facebook className={className} />,
+    znanylekarz: <Star className={className} />,
+    google_maps: <MapPin className={className} />,
+  };
+  return icons[platform] || <ListTodo className={className} />;
+};
+
+const MapsHoldNote = ({ eligibleAt }) => {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+  if (!eligibleAt) return null;
+  const remaining = new Date(eligibleAt).getTime() - now;
+  if (remaining <= 0) {
+    return <p className="text-xs text-gray-500 mt-1">{t("tasks.mapsHold")}</p>;
+  }
+  const hours = Math.floor(remaining / 3600000);
+  const minutes = Math.floor((remaining % 3600000) / 60000);
+  return (
+    <p className="text-xs text-amber-700 mt-1">
+      {t("tasks.mapsWait")}: {hours}h {minutes}m. {t("tasks.mapsHold")}
+    </p>
+  );
+};
 
 // ==================== AUTH PROVIDER ====================
 const AuthProvider = ({ children }) => {
@@ -89,13 +125,13 @@ const AdminRoute = ({ children }) => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user && user.role !== "admin") {
+    if (user && !isStaffRole(user.role)) {
       navigate("/dashboard");
-      toast.error("Brak dostępu administratora");
+      toast.error("Brak dostępu");
     }
   }, [user, navigate]);
 
-  if (!user || user.role !== "admin") return null;
+  if (!user || !isStaffRole(user.role)) return null;
 
   return children;
 };
@@ -131,7 +167,7 @@ const LanguageSelector = () => {
         aria-expanded={isOpen}
       >
         <Globe className="w-4 h-4" />
-        <span className="font-medium">{i18n.language === "pl" ? "PL" : "UA"}</span>
+        <span className="font-medium">{i18n.language === "en" ? "EN" : "PL"}</span>
       </button>
 
       {isOpen && (
@@ -144,11 +180,11 @@ const LanguageSelector = () => {
             Polski
           </button>
           <button
-            onClick={() => changeLanguage("ua")}
-            className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "ua" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
-            data-testid="lang-ua"
+            onClick={() => changeLanguage("en")}
+            className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "en" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
+            data-testid="lang-en"
           >
-            Українська
+            English
           </button>
         </div>
       )}
@@ -185,8 +221,8 @@ const Navigation = () => {
     { to: "/profile", icon: User, label: t("nav.profile") },
   ];
 
-  if (user?.role === "admin") {
-    navItems.push({ to: "/admin", icon: Shield, label: t("nav.admin") });
+  if (isStaffRole(user?.role)) {
+    navItems.push({ to: "/admin", icon: Shield, label: user?.role === "admin" || user?.role === "owner" ? t("nav.admin") : t("nav.staff") });
   }
 
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
@@ -335,18 +371,11 @@ const AppFooter = () => {
           </div>
 
           <div>
-            <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
+            <h3 className="font-bold font-[Fredoka] mb-4">BLIK</h3>
             <p className="text-gray-600 text-sm mb-2">
-              Akceptujemy płatności przez Revolut:
+              Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK. 1 zł = 1 punkt.
             </p>
-            <a
-              href="https://revolut.me/valent59m2"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-block px-4 py-2 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-semibold hover:translate-y-[-2px] transition-transform"
-            >
-              revolut.me/valent59m2
-            </a>
+            <Link to="/terms" className="font-semibold hover:underline">Regulamin</Link>
           </div>
         </div>
 
@@ -561,13 +590,11 @@ const LandingPage = () => {
 
             {/* Payment */}
             <div>
-              <h3 className="font-bold font-[Fredoka] mb-4">Płatności</h3>
+              <h3 className="font-bold font-[Fredoka] mb-4">BLIK</h3>
               <p className="text-gray-600 text-sm">
-                Akceptujemy płatności przez Revolut.
+                Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK.
               </p>
-              <p className="text-gray-500 text-xs mt-2">
-                Link do płatności dostępny po rejestracji.
-              </p>
+              <Link to="/terms" className="inline-block mt-2 font-semibold hover:underline">Regulamin</Link>
             </div>
           </div>
 
@@ -685,12 +712,18 @@ const RegisterPage = () => {
     email: "",
     password: "",
     name: "",
-    nickname: ""
+    nickname: "",
+    referral_code: "",
+    accepted_terms: false
   });
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.accepted_terms) {
+      toast.error(t("auth.mustAcceptTerms"));
+      return;
+    }
     setLoading(true);
 
     try {
@@ -774,6 +807,29 @@ const RegisterPage = () => {
                 data-testid="register-password"
               />
             </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">{t("auth.referralCode")}</label>
+              <input
+                type="text"
+                value={formData.referral_code}
+                onChange={(e) => setFormData({ ...formData, referral_code: e.target.value })}
+                className="w-full input-kawaii"
+                data-testid="register-referral"
+              />
+            </div>
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={formData.accepted_terms}
+                onChange={(e) => setFormData({ ...formData, accepted_terms: e.target.checked })}
+                className="mt-1"
+                data-testid="register-terms"
+              />
+              <span>
+                {t("auth.acceptTerms")}{" "}
+                <Link to="/terms" className="text-rose-700 font-semibold hover:underline">{t("auth.termsLink")}</Link>
+              </span>
+            </label>
             <button
               type="submit"
               disabled={loading}
@@ -864,6 +920,25 @@ const DashboardPage = () => {
               </div>
             </div>
           </div>
+          {user?.referral_code && (
+            <div className="card-kawaii p-4 bg-white mt-4" data-testid="referral-card">
+              <p className="font-semibold mb-1">{t("dashboard.referralTitle")}</p>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold">{user.referral_code}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(user.referral_code);
+                    toast.success(t("dashboard.copied"));
+                  }}
+                  className="px-3 py-1 bg-green-500 text-white rounded-lg text-sm font-semibold"
+                >
+                  {t("dashboard.copy")}
+                </button>
+              </div>
+              <p className="text-sm text-gray-600 mt-2">{t("dashboard.referralHint")}</p>
+            </div>
+          )}
         </motion.div>
 
         <div className="grid lg:grid-cols-2 gap-8">
@@ -945,6 +1020,10 @@ const DashboardPage = () => {
                         {t(`tasks.status.${sub.status}`)}
                       </span>
                     </div>
+                    {sub.admin_note && sub.status === "rejected" && (
+                      <p className="text-sm text-red-600 mt-2">{t("tasks.rejectionReason")}: {sub.admin_note}</p>
+                    )}
+                    <MapsHoldNote eligibleAt={sub.eligible_for_review_at} />
                   </div>
                 ))
               )}
@@ -994,7 +1073,7 @@ const TasksPage = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap gap-2 mb-8">
-          {["all", "youtube", "tiktok", "instagram", "telegram", "google_maps"].map(platform => (
+          {["all", ...PLATFORMS].map(platform => (
             <button
               key={platform}
               onClick={() => setFilter(platform)}
@@ -1005,7 +1084,7 @@ const TasksPage = () => {
               }`}
               data-testid={`filter-${platform}`}
             >
-              {platform === "all" ? "Wszystkie" : t(`tasks.platforms.${platform}`)}
+              {platform === "all" ? t("tasks.all") : t(`tasks.platforms.${platform}`)}
             </button>
           ))}
         </div>
@@ -1129,7 +1208,13 @@ const TaskDetailPage = () => {
             </div>
             <div className="flex-1 min-w-0">
               <h1 className="text-2xl font-bold font-[Fredoka]">{task.title}</h1>
-              <p className="text-gray-500">{t(`tasks.platforms.${task.platform}`)}</p>
+              <p className="text-gray-500">
+                {t(`tasks.platforms.${task.platform}`)}
+                {task.action_type ? ` • ${t(`tasks.actions.${task.action_type}`)}` : ""}
+              </p>
+              {task.platform === "google_maps" && (
+                <p className="text-sm text-amber-700 mt-2">{t("tasks.mapsHold")}</p>
+              )}
             </div>
             <span className="self-start px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl font-bold text-lg">
               +{task.reward_points} pkt
@@ -1200,6 +1285,7 @@ const WithdrawalsPage = () => {
   const { t } = useTranslation();
   const { user, setUser } = useAuth();
   const [amount, setAmount] = useState("");
+  const amountValue = amount === "" ? 0 : parseInt(amount, 10) || 0;
   const [withdrawals, setWithdrawals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -1225,24 +1311,24 @@ const WithdrawalsPage = () => {
   const handleWithdraw = async (e) => {
     e.preventDefault();
     
-    if (!user?.payout_method || !user?.payout_details) {
+    if ((user?.payout_method || "").toLowerCase() !== "blik" || !user?.payout_details) {
       toast.error(t("withdrawals.setPayoutFirst"));
       return;
     }
 
-    if (!amount || parseInt(amount) < 20) {
-      toast.error("Minimalna kwota wypłaty to 20 PLN");
+    if (!amount || amountValue < 20) {
+      toast.error(t("withdrawals.minAmount"));
       return;
     }
 
-    if (parseInt(amount) > user.points) {
+    if (amountValue > user.points) {
       toast.error(t("withdrawals.insufficientBalance"));
       return;
     }
 
     setSubmitting(true);
     try {
-      await axios.post(`${API}/withdrawals`, { amount: parseInt(amount) });
+      await axios.post(`${API}/withdrawals`, { amount: amountValue });
       toast.success(t("common.success"));
       const [wdRes, userRes] = await Promise.all([
         axios.get(`${API}/withdrawals/my`),
@@ -1267,7 +1353,8 @@ const WithdrawalsPage = () => {
   return (
     <AppShell>
       <main className="max-w-3xl mx-auto px-4 py-8" data-testid="withdrawals-page">
-        <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("withdrawals.title")}</h1>
+        <h1 className="text-3xl font-bold font-[Fredoka] mb-2">{t("withdrawals.title")}</h1>
+        <p className="text-gray-600 mb-6">{t("withdrawals.blikOnly")} {t("withdrawals.payoutTime")} {t("withdrawals.rate")}.</p>
 
         {/* Balance Card */}
         <motion.div
@@ -1303,13 +1390,12 @@ const WithdrawalsPage = () => {
             <div className="mb-4">
               <label className="block text-sm font-medium mb-2">{t("withdrawals.amount")} (PLN)</label>
               <input
-                type="number"
+                type="text"
+                inputMode="numeric"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                min="20"
-                max={user?.points || 0}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
                 className="w-full input-kawaii"
-                placeholder="Min. 20 PLN"
+                placeholder="Min. 20"
                 data-testid="withdrawal-amount"
               />
               <p className="text-sm text-gray-500 mt-1">{t("withdrawals.minAmount")}</p>
@@ -1322,35 +1408,20 @@ const WithdrawalsPage = () => {
               </div>
             )}
 
-            {/* Commission Info */}
-            <div className="p-4 bg-orange-50 border-2 border-orange-200 rounded-xl mb-4">
-              <p className="text-sm text-orange-700">
-                <strong>Uwaga:</strong> Od każdej wypłaty pobieramy prowizję w wysokości <strong>1 PLN</strong>.
-                {amount && parseInt(amount) >= 20 && (
-                  <span className="block mt-1">
-                    Do wypłaty: {parseInt(amount)} PLN → Otrzymasz: <strong>{parseInt(amount) - 1} PLN</strong>
-                  </span>
-                )}
-              </p>
-            </div>
-
-            {/* Terms and Conditions */}
             <div className="p-4 bg-gray-50 border-2 border-gray-200 rounded-xl mb-4">
-              <h3 className="font-bold text-sm mb-2">Regulamin wypłat:</h3>
+              <h3 className="font-bold text-sm mb-2">{t("terms.title")}</h3>
               <ul className="text-xs text-gray-600 space-y-1 list-disc list-inside">
-                <li>Minimalna kwota wypłaty to 20 PLN</li>
-                <li>Od każdej wypłaty pobierana jest prowizja 1 PLN</li>
-                <li>Wypłaty realizowane są w ciągu 1-3 dni roboczych</li>
-                <li>Dane do wypłaty muszą być prawidłowe - błędne dane mogą opóźnić wypłatę</li>
-                <li>Punkty zdobyte nieuczciwymi metodami mogą zostać anulowane</li>
-                <li>Administrator ma prawo odmówić wypłaty w przypadku podejrzenia oszustwa</li>
-                <li>Składając wniosek o wypłatę, akceptujesz niniejszy regulamin</li>
+                <li>{t("withdrawals.minAmount")}</li>
+                <li>{t("withdrawals.payoutTime")}</li>
+                <li>{t("withdrawals.blikOnly")}</li>
+                <li>{t("withdrawals.rate")}</li>
               </ul>
+              <Link to="/terms" className="text-rose-700 text-sm font-semibold hover:underline">{t("nav.terms")}</Link>
             </div>
 
             <button
               type="submit"
-              disabled={submitting || !user?.payout_method || parseInt(amount) < 20 || parseInt(amount) > user?.points}
+              disabled={submitting || (user?.payout_method || "").toLowerCase() !== "blik" || amountValue < 20 || amountValue > (user?.points || 0)}
               className="w-full py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50"
               data-testid="withdrawal-submit"
             >
@@ -1438,15 +1509,6 @@ const ProfilePage = () => {
     }
   };
 
-  const getPlaceholder = () => {
-    switch (formData.payout_method) {
-      case "blik": return t("profile.placeholders.blik");
-      case "paypal": return t("profile.placeholders.paypal");
-      case "revolut": return t("profile.placeholders.revolut");
-      default: return "";
-    }
-  };
-
   return (
     <AppShell>
       <main className="max-w-2xl mx-auto px-4 py-8" data-testid="profile-page">
@@ -1490,40 +1552,36 @@ const ProfilePage = () => {
               />
             </div>
 
+            {user?.referral_code && (
+              <div>
+                <label className="block text-sm font-medium mb-2">{t("profile.referralCode")}</label>
+                <div className="flex items-center gap-2">
+                  <input type="text" value={user.referral_code} disabled className="w-full input-kawaii bg-gray-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard.writeText(user.referral_code);
+                      toast.success(t("dashboard.copied"));
+                    }}
+                    className="px-4 py-2 bg-green-500 text-white rounded-lg font-semibold"
+                  >
+                    {t("common.copy")}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="border-t-2 border-gray-200 pt-6">
               <h2 className="text-lg font-bold font-[Fredoka] mb-4">{t("profile.payoutMethod")}</h2>
-              
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                {["blik", "paypal", "revolut"].map(method => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, payout_method: method })}
-                    className={`py-3 px-4 rounded-xl border-2 border-black font-semibold transition-colors ${
-                      formData.payout_method === method
-                        ? "bg-[hsl(var(--primary))]"
-                        : "bg-white hover:bg-gray-50"
-                    }`}
-                    data-testid={`payout-${method}`}
-                  >
-                    {t(`profile.methods.${method}`)}
-                  </button>
-                ))}
-              </div>
-
-              {formData.payout_method && (
-                <div>
-                  <label className="block text-sm font-medium mb-2">{t("profile.payoutDetails")}</label>
-                  <input
-                    type="text"
-                    value={formData.payout_details}
-                    onChange={(e) => setFormData({ ...formData, payout_details: e.target.value })}
-                    className="w-full input-kawaii"
-                    placeholder={getPlaceholder()}
-                    data-testid="payout-details"
-                  />
-                </div>
-              )}
+              <label className="block text-sm font-medium mb-2">{t("profile.payoutDetails")}</label>
+              <input
+                type="text"
+                value={formData.payout_details}
+                onChange={(e) => setFormData({ ...formData, payout_method: "blik", payout_details: e.target.value })}
+                className="w-full input-kawaii"
+                placeholder={t("profile.placeholders.blik")}
+                data-testid="payout-details"
+              />
             </div>
 
             <button
@@ -1541,36 +1599,30 @@ const ProfilePage = () => {
   );
 };
 
-// ==================== ADD TASK PAGE (User submits task request) ====================
+// ==================== ADD TASK PAGE ====================
 const AddTaskPage = () => {
   const { t } = useTranslation();
-  const { user } = useAuth();
-  const navigate = useNavigate();
+  const { user, setUser } = useAuth();
   const [formData, setFormData] = useState({
-    title: "",
-    description: "",
     platform: "youtube",
-    reward_points: 5,
+    action_type: "like",
     task_link: "",
-    payment_amount: 10
+    description: "",
+    quantity: "",
+    price_per_completion: "",
   });
-  const [myRequests, setMyRequests] = useState([]);
   const [myTasks, setMyTasks] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("tasks"); // "tasks" or "requests"
+  const [paymentInfo, setPaymentInfo] = useState(null);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
+  const quantityValue = formData.quantity === "" ? 0 : parseInt(formData.quantity, 10) || 0;
+  const priceValue = formData.price_per_completion === "" ? 0 : parseInt(formData.price_per_completion, 10) || 0;
+  const totalCost = quantityValue * priceValue;
 
   const fetchData = async () => {
     try {
-      const [requestsRes, tasksRes] = await Promise.all([
-        axios.get(`${API}/task-requests/my`),
-        axios.get(`${API}/my-tasks`)
-      ]);
-      setMyRequests(requestsRes.data);
+      const tasksRes = await axios.get(`${API}/my-tasks`);
       setMyTasks(tasksRes.data);
     } catch (error) {
       console.error(error);
@@ -1579,73 +1631,62 @@ const AddTaskPage = () => {
     }
   };
 
-  const handlePauseTask = async (taskId) => {
-    try {
-      await axios.put(`${API}/my-tasks/${taskId}/pause`);
-      toast.success("Status zadania zmieniony");
-      fetchData();
-    } catch (error) {
-      toast.error("Wystąpił błąd");
-    }
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const updatePlatform = (platform) => {
+    const actions = {
+      youtube: ["like", "comment", "subscribe"],
+      telegram: ["subscribe", "like", "comment"],
+      instagram: ["subscribe", "like", "comment"],
+      tiktok: ["subscribe", "like", "comment"],
+      facebook: ["subscribe", "like", "comment"],
+      znanylekarz: ["review"],
+      google_maps: ["review"],
+    };
+    setFormData({ ...formData, platform, action_type: actions[platform][0] });
   };
 
-  const handleDeleteTask = async (taskId) => {
-    if (!window.confirm("Czy na pewno chcesz usunąć to zadanie?")) return;
-    try {
-      await axios.delete(`${API}/my-tasks/${taskId}`);
-      toast.success("Zadanie usunięte");
-      fetchData();
-    } catch (error) {
-      toast.error("Wystąpił błąd");
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    
-    if (formData.payment_amount < 10) {
-      toast.error("Minimalna kwota to 10 PLN");
+  const submitTask = async (payment_method) => {
+    if (!formData.task_link || !formData.description || quantityValue < 1 || priceValue < 1) {
+      toast.error(t("common.error"));
       return;
     }
-
     setSubmitting(true);
     try {
-      await axios.post(`${API}/task-requests`, formData);
-      toast.success("Zgłoszenie wysłane! Pamiętaj o płatności przez Revolut.");
-      setFormData({
-        title: "",
-        description: "",
-        platform: "youtube",
-        reward_points: 5,
-        task_link: "",
-        payment_amount: 10
+      const response = await axios.post(`${API}/my-tasks`, {
+        ...formData,
+        quantity: quantityValue,
+        price_per_completion: priceValue,
+        payment_method,
       });
-      // Refresh requests
-      const res = await axios.get(`${API}/task-requests/my`);
-      setMyRequests(res.data);
+      if (payment_method === "points") {
+        toast.success(t("common.success"));
+        const me = await axios.get(`${API}/auth/me`);
+        setUser(me.data);
+        setPaymentInfo(null);
+      } else {
+        setPaymentInfo(response.data);
+      }
+      setFormData({
+        platform: "youtube",
+        action_type: "like",
+        task_link: "",
+        description: "",
+        quantity: "",
+        price_per_completion: "",
+      });
+      fetchData();
     } catch (error) {
       const errorDetail = error.response?.data?.detail;
-      const errorMsg = typeof errorDetail === 'string' ? errorDetail : "Wystąpił błąd";
-      toast.error(errorMsg);
+      toast.error(typeof errorDetail === "string" ? errorDetail : t("common.error"));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const getPlatformIcon = (platform) => {
-    const icons = {
-      youtube: <Youtube className="w-5 h-5" />,
-      tiktok: <Music2 className="w-5 h-5" />,
-      instagram: <Instagram className="w-5 h-5" />,
-      telegram: <Send className="w-5 h-5" />,
-      google_maps: <MapPin className="w-5 h-5" />
-    };
-    return icons[platform] || <ListTodo className="w-5 h-5" />;
-  };
-
-  if (loading) {
-    return <PageLoader />;
-  }
+  if (loading) return <PageLoader />;
 
   return (
     <AppShell>
@@ -1654,297 +1695,107 @@ const AddTaskPage = () => {
         <p className="text-gray-600 mb-8">{t("addTask.subtitle")}</p>
 
         <div className="grid lg:grid-cols-2 gap-8">
-          {/* Form */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="card-kawaii p-6 bg-white"
-          >
-            <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="card-kawaii p-6 bg-white">
+            <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
               <div>
-                <label className="block text-sm font-medium mb-2">Tytuł zadania</label>
-                <input
-                  type="text"
-                  value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full input-kawaii"
-                  placeholder="np. Polub mój film na YouTube"
-                  required
-                  data-testid="add-task-title"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Opis</label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full input-kawaii min-h-[100px] py-3"
-                  placeholder="Opisz dokładnie co użytkownik ma zrobić..."
-                  required
-                  data-testid="add-task-description"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Platforma</label>
+                <label className="block text-sm font-medium mb-2">{t("addTask.service")}</label>
                 <select
                   value={formData.platform}
-                  onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
+                  onChange={(e) => updatePlatform(e.target.value)}
                   className="w-full input-kawaii"
                   data-testid="add-task-platform"
                 >
-                  <option value="youtube">YouTube</option>
-                  <option value="tiktok">TikTok</option>
-                  <option value="instagram">Instagram</option>
-                  <option value="telegram">Telegram</option>
-                  <option value="google_maps">Google Maps</option>
+                  {["youtube", "telegram", "instagram", "tiktok", "facebook", "znanylekarz", "google_maps"].map((platform) => (
+                    <option key={platform} value={platform}>{t(`tasks.platforms.${platform}`)}</option>
+                  ))}
                 </select>
               </div>
-
               <div>
-                <label className="block text-sm font-medium mb-2">Link do zadania</label>
-                <input
-                  type="url"
-                  value={formData.task_link}
-                  onChange={(e) => setFormData({ ...formData, task_link: e.target.value })}
+                <label className="block text-sm font-medium mb-2">{t("addTask.action")}</label>
+                <select
+                  value={formData.action_type}
+                  onChange={(e) => setFormData({ ...formData, action_type: e.target.value })}
                   className="w-full input-kawaii"
-                  placeholder="https://..."
-                  required
-                  data-testid="add-task-link"
-                />
+                  data-testid="add-task-action"
+                >
+                  {(
+                    {
+                      youtube: ["like", "comment", "subscribe"],
+                      telegram: ["subscribe", "like", "comment"],
+                      instagram: ["subscribe", "like", "comment"],
+                      tiktok: ["subscribe", "like", "comment"],
+                      facebook: ["subscribe", "like", "comment"],
+                      znanylekarz: ["review"],
+                      google_maps: ["review"],
+                    }[formData.platform] || ["like"]
+                  ).map((action) => (
+                    <option key={action} value={action}>{t(`tasks.actions.${action}`)}</option>
+                  ))}
+                </select>
               </div>
-
+              <div>
+                <label className="block text-sm font-medium mb-2">{t("addTask.link")}</label>
+                <input type="url" value={formData.task_link} onChange={(e) => setFormData({ ...formData, task_link: e.target.value })} className="w-full input-kawaii" required data-testid="add-task-link" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">{t("addTask.description")}</label>
+                <textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full input-kawaii min-h-[100px] py-3" required data-testid="add-task-description" />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-medium mb-2">Nagroda za wykonanie (pkt)</label>
-                  <input
-                    type="number"
-                    value={formData.reward_points}
-                    onChange={(e) => setFormData({ ...formData, reward_points: parseInt(e.target.value) || 1 })}
-                    className="w-full input-kawaii"
-                    min="1"
-                    required
-                    data-testid="add-task-reward"
-                  />
+                  <label className="block text-sm font-medium mb-2">{t("addTask.quantity")}</label>
+                  <input type="text" inputMode="numeric" value={formData.quantity} onChange={(e) => setFormData({ ...formData, quantity: e.target.value.replace(/[^\d]/g, "") })} className="w-full input-kawaii" data-testid="add-task-quantity" />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-2">Twoja płatność (PLN)</label>
-                  <input
-                    type="number"
-                    value={formData.payment_amount}
-                    onChange={(e) => setFormData({ ...formData, payment_amount: parseInt(e.target.value) || 10 })}
-                    className="w-full input-kawaii"
-                    min="10"
-                    required
-                    data-testid="add-task-payment"
-                  />
+                  <label className="block text-sm font-medium mb-2">{t("addTask.price")}</label>
+                  <input type="text" inputMode="numeric" value={formData.price_per_completion} onChange={(e) => setFormData({ ...formData, price_per_completion: e.target.value.replace(/[^\d]/g, "") })} className="w-full input-kawaii" data-testid="add-task-price" />
                 </div>
               </div>
-
-              {/* Payment Instructions */}
-              <div className="p-4 bg-[hsl(var(--secondary)/0.3)] border-2 border-[hsl(var(--secondary))] rounded-xl">
-                <h3 className="font-bold mb-3">Instrukcja płatności:</h3>
-
-                <div className="mb-3 p-3 bg-white rounded-lg border-2 border-gray-200">
-                  <p className="text-sm mb-2">
-                    <span className="text-lg font-bold text-gray-400 mr-2">1.</span>
-                    Skopiuj swój nick:
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="flex-1 min-w-0 font-mono bg-gray-100 px-3 py-2 rounded border text-center font-bold whitespace-nowrap overflow-hidden text-ellipsis">
-                      @{user?.nickname || "twoj_nick"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard.writeText(`@${user?.nickname || "twoj_nick"}`);
-                        toast.success("Nick skopiowany!");
-                      }}
-                      className="shrink-0 px-4 py-2 bg-green-500 text-white rounded-lg font-semibold hover:bg-green-600 flex items-center justify-center gap-1"
-                      data-testid="copy-nick-btn"
-                    >
-                      <Check className="w-4 h-4" />
-                      Kopiuj
-                    </button>
-                  </div>
-                </div>
-
-                {/* Step 2 - Pay */}
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-2xl font-bold text-gray-400">2.</span>
-                  <span className="text-sm flex-1">Kliknij "Wpłać" i wklej nick w komentarzu:</span>
-                </div>
-                
-                {/* Pay Now Button */}
-                <a
-                  href="https://revolut.me/valent59m2"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-4 bg-blue-500 text-white border-2 border-black rounded-xl font-bold btn-kawaii flex items-center justify-center gap-2 hover:bg-blue-600 text-lg mb-3"
-                  data-testid="pay-now-btn"
-                >
-                  <Wallet className="w-6 h-6" />
-                  Wpłać {formData.payment_amount} PLN - Revolut
-                </a>
-
-                {/* Step 3 */}
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <span className="text-2xl font-bold text-gray-400">3.</span>
-                  <span>Po wpłacie kliknij "Wyślij zgłoszenie" - administrator zatwierdzi po weryfikacji</span>
-                </div>
+              <p className="font-semibold">{t("addTask.total")}: {totalCost} zł / {totalCost} pkt</p>
+              <p className="text-sm text-gray-600">{t("dashboard.balance")}: {user?.points || 0}</p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <button type="button" disabled={submitting} onClick={() => submitTask("points")} className="py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50" data-testid="pay-points-btn">
+                  {t("addTask.payPoints")}
+                </button>
+                <button type="button" disabled={submitting} onClick={() => submitTask("blik")} className="py-3 bg-[hsl(var(--secondary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50" data-testid="pay-blik-btn">
+                  {t("addTask.payBlik")}
+                </button>
               </div>
-
-              {/* Commission Info */}
-              <div className="p-4 bg-orange-50 border-2 border-orange-200 rounded-xl">
-                <p className="text-sm text-orange-700">
-                  <strong>Prowizja:</strong> Od każdej płatności pobieramy prowizję w wysokości <strong>1 PLN</strong>.
-                  {formData.payment_amount >= 10 && (
-                    <span className="block mt-2 text-base">
-                      Wpłacasz: <strong>{formData.payment_amount} PLN</strong> → 
-                      Do zadania trafi: <strong className="text-green-700">{formData.payment_amount - 1} PLN</strong>
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50 flex items-center justify-center gap-2"
-                data-testid="add-task-submit"
-              >
-                <Plus className="w-5 h-5" />
-                {submitting ? "Wysyłanie..." : "Wyślij zgłoszenie"}
-              </button>
             </form>
-          </motion.div>
 
-          {/* My Tasks & Requests */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            {/* Tabs */}
-            <div className="flex flex-wrap gap-2 mb-4">
-              <button
-                onClick={() => setActiveTab("tasks")}
-                className={`px-4 py-2 rounded-xl border-2 border-black font-semibold ${
-                  activeTab === "tasks" ? "bg-[hsl(var(--primary))]" : "bg-white"
-                }`}
-              >
-                Moje zadania ({myTasks.length})
-              </button>
-              <button
-                onClick={() => setActiveTab("requests")}
-                className={`px-4 py-2 rounded-xl border-2 border-black font-semibold ${
-                  activeTab === "requests" ? "bg-[hsl(var(--primary))]" : "bg-white"
-                }`}
-              >
-                Zgłoszenia ({myRequests.length})
-              </button>
-            </div>
-
-            {/* My Active Tasks */}
-            {activeTab === "tasks" && (
-              <div>
-                {myTasks.length === 0 ? (
-                  <p className="text-gray-500">Nie masz jeszcze żadnych aktywnych zadań. Dodaj zadanie i poczekaj na akceptację admina.</p>
-                ) : (
-                  <div className="space-y-4">
-                    {myTasks.map(task => (
-                      <div key={task.task_id} className="card-kawaii p-4 bg-white" data-testid={`my-task-${task.task_id}`}>
-                        <div className="flex items-start gap-3">
-                          <div className={`w-12 h-12 rounded-lg border-2 border-black flex items-center justify-center platform-${task.platform}`}>
-                            {getPlatformIcon(task.platform)}
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 mb-1">
-                              <h3 className="font-semibold">{task.title}</h3>
-                              {!task.is_active && (
-                                <span className="px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded text-xs font-semibold">
-                                  PAUZA
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-sm text-gray-500 mb-2">{task.reward_points} pkt nagrody</p>
-                            
-                            {/* Stats */}
-                            <div className="flex gap-4 text-sm">
-                              <div className="flex items-center gap-1">
-                                <Check className="w-4 h-4 text-green-500" />
-                                <span><strong>{task.completions || 0}</strong> wykonanych</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <Upload className="w-4 h-4 text-yellow-500" />
-                                <span><strong>{task.pending_submissions || 0}</strong> oczekuje</span>
-                              </div>
-                            </div>
-                          </div>
-                          
-                          {/* Actions */}
-                          <div className="flex flex-col sm:flex-row gap-2">
-                            <button
-                              onClick={() => handlePauseTask(task.task_id)}
-                              className={`px-3 py-2 rounded-lg font-semibold text-sm border-2 border-black ${
-                                task.is_active 
-                                  ? "bg-yellow-100 text-yellow-700 hover:bg-yellow-200" 
-                                  : "bg-green-100 text-green-700 hover:bg-green-200"
-                              }`}
-                              data-testid={`pause-task-${task.task_id}`}
-                            >
-                              {task.is_active ? "Pauza" : "Wznów"}
-                            </button>
-                            <button
-                              onClick={() => handleDeleteTask(task.task_id)}
-                              className="px-3 py-2 bg-red-100 text-red-600 rounded-lg font-semibold text-sm border-2 border-black hover:bg-red-200"
-                              data-testid={`delete-task-${task.task_id}`}
-                            >
-                              Usuń
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {paymentInfo && (
+              <div className="mt-6 p-4 border-2 border-black rounded-xl bg-[hsl(var(--secondary)/0.25)]" data-testid="blik-payment-box">
+                <p className="font-semibold mb-2">{t("addTask.blikPhone")}: {paymentInfo.blik_phone || t("addTask.blikMissing")}</p>
+                <p className="text-sm mb-2">{t("addTask.commentCode")}</p>
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="flex-1 font-mono font-bold bg-white px-3 py-2 rounded border text-center">{paymentInfo.payment_comment}</span>
+                  <button type="button" onClick={() => { navigator.clipboard.writeText(paymentInfo.payment_comment); toast.success(t("dashboard.copied")); }} className="px-4 py-2 bg-green-500 text-white rounded-lg font-semibold">
+                    {t("common.copy")}
+                  </button>
+                </div>
+                <p className="font-bold text-red-700">{t("addTask.blikWarning")}</p>
               </div>
             )}
+          </div>
 
-            {/* My Requests (pending approval) */}
-            {activeTab === "requests" && (
-              <div>
-                {myRequests.length === 0 ? (
-                  <p className="text-gray-500">Nie masz jeszcze żadnych zgłoszeń</p>
-                ) : (
-                  <div className="space-y-4">
-                    {myRequests.map(req => (
-                      <div key={req.request_id} className="card-kawaii p-4 bg-white" data-testid={`my-request-${req.request_id}`}>
-                        <div className="flex items-start gap-3">
-                          <div className={`w-10 h-10 rounded-lg border-2 border-black flex items-center justify-center platform-${req.platform}`}>
-                            {getPlatformIcon(req.platform)}
-                          </div>
-                          <div className="flex-1">
-                            <h3 className="font-semibold">{req.title}</h3>
-                            <p className="text-sm text-gray-500">
-                              Wpłata: {req.payment_amount} PLN → Netto: {req.net_amount || (req.payment_amount - 1)} PLN • {req.reward_points} pkt nagrody
-                            </p>
-                          </div>
-                          <span className={`px-3 py-1 border-2 rounded-full text-sm font-semibold status-${req.status}`}>
-                            {req.status === "pending" ? "Oczekuje" : req.status === "approved" ? "Zaakceptowane" : "Odrzucone"}
-                          </span>
-                        </div>
-                        {req.admin_note && (
-                          <p className="text-sm text-gray-600 mt-2 pl-13">Uwaga admina: {req.admin_note}</p>
-                        )}
-                      </div>
-                    ))}
+          <div>
+            <h2 className="text-xl font-bold font-[Fredoka] mb-4">{t("addTask.myTasks")}</h2>
+            {myTasks.length === 0 ? (
+              <p className="text-gray-500">{t("dashboard.noTasks")}</p>
+            ) : (
+              <div className="space-y-4">
+                {myTasks.map((task) => (
+                  <div key={task.task_id} className="card-kawaii p-4 bg-white">
+                    <h3 className="font-semibold">{task.title}</h3>
+                    <p className="text-sm text-gray-500">{t(`tasks.platforms.${task.platform}`)} • {task.reward_points} pkt • {task.quantity || 1}x</p>
+                    {task.status === "pending_payment" && (
+                      <p className="text-sm font-semibold text-amber-700 mt-1">{t("addTask.pendingPayment")}: {task.payment_comment}</p>
+                    )}
                   </div>
-                )}
+                ))}
               </div>
             )}
-          </motion.div>
+          </div>
         </div>
       </main>
     </AppShell>
@@ -1976,6 +1827,7 @@ function AppRouter() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/terms" element={<TermsPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
       <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
       <Route path="/tasks/:taskId" element={<ProtectedRoute><TaskDetailPage /></ProtectedRoute>} />
