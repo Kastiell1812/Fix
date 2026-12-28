@@ -11,7 +11,7 @@ import { Toaster, toast } from "sonner";
 import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, Star, Sparkles, Globe, Plus, Phone, Facebook,
+  ChevronRight, ChevronDown, Star, Sparkles, Plus, Phone, Facebook,
   Trophy, ScrollText, LifeBuoy
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -27,8 +27,10 @@ import NotificationBell from "./components/NotificationBell";
 import PayoutProgress from "./components/PayoutProgress";
 import GoogleSignIn from "./components/GoogleSignIn";
 import ThemeToggle from "./components/ThemeToggle";
+import LanguageSelector from "./components/LanguageSelector";
 import Avatar from "./components/Avatar";
 import FaqPage from "./pages/FaqPage";
+import AnimeMascot from "./components/AnimeMascot";
 
 export { useAuth };
 
@@ -132,75 +134,20 @@ const ProtectedRoute = ({ children }) => {
 
 // ==================== ADMIN ROUTE ====================
 const AdminRoute = ({ children }) => {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (user && !isStaffRole(user.role)) {
       navigate("/dashboard");
-      toast.error("Brak dostępu");
+      toast.error(t("auth.noAccess"));
     }
-  }, [user, navigate]);
+  }, [user, navigate, t]);
 
   if (!user || !isStaffRole(user.role)) return null;
 
   return children;
-};
-
-// ==================== LANGUAGE SELECTOR ====================
-const LanguageSelector = () => {
-  const { i18n } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef(null);
-
-  useEffect(() => {
-    const handleClick = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
-  }, []);
-
-  const changeLanguage = (lng) => {
-    i18n.changeLanguage(lng);
-    localStorage.setItem("language", lng);
-    setIsOpen(false);
-  };
-
-  return (
-    <div className="relative" ref={menuRef}>
-      <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-2 rounded-xl border-2 border-black bg-white hover:bg-gray-50 transition-colors"
-        data-testid="language-selector"
-        aria-expanded={isOpen}
-      >
-        <Globe className="w-4 h-4" />
-        <span className="font-medium">{i18n.language === "en" ? "EN" : "PL"}</span>
-      </button>
-
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-40 bg-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] overflow-hidden z-50">
-          <button
-            onClick={() => changeLanguage("pl")}
-            className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "pl" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
-            data-testid="lang-pl"
-          >
-            Polski
-          </button>
-          <button
-            onClick={() => changeLanguage("en")}
-            className={`w-full px-4 py-2 text-left hover:bg-[hsl(var(--primary)/0.2)] ${i18n.language === "en" ? "bg-[hsl(var(--primary)/0.3)]" : ""}`}
-            data-testid="lang-en"
-          >
-            English
-          </button>
-        </div>
-      )}
-    </div>
-  );
 };
 
 // ==================== NAVIGATION ====================
@@ -210,6 +157,18 @@ const Navigation = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+
+  useEffect(() => {
+    const handleClick = (event) => {
+      if (moreRef.current && !moreRef.current.contains(event.target)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -224,11 +183,14 @@ const Navigation = () => {
     }
   };
 
-  const navItems = [
+  const primaryNav = [
     { to: "/dashboard", icon: Home, label: t("nav.dashboard") },
     { to: "/tasks", icon: ListTodo, label: t("nav.tasks") },
     { to: "/add-task", icon: Plus, label: t("nav.addTask") },
     { to: "/withdrawals", icon: Wallet, label: t("nav.withdrawals") },
+  ];
+
+  const moreNav = [
     { to: "/history", icon: ScrollText, label: t("nav.history") },
     { to: "/leaderboard", icon: Trophy, label: t("nav.leaderboard") },
     { to: "/support", icon: LifeBuoy, label: t("nav.support") },
@@ -236,42 +198,84 @@ const Navigation = () => {
   ];
 
   if (isStaffRole(user?.role)) {
-    navItems.push({ to: "/admin", icon: Shield, label: user?.role === "admin" || user?.role === "owner" ? t("nav.admin") : t("nav.staff") });
+    moreNav.push({ to: "/admin", icon: Shield, label: user?.role === "admin" || user?.role === "owner" ? t("nav.admin") : t("nav.staff") });
   }
 
+  const navItems = [...primaryNav, ...moreNav];
   const isActive = (path) => location.pathname === path || location.pathname.startsWith(`${path}/`);
+  const moreActive = moreNav.some((item) => isActive(item.to));
 
   return (
     <nav className="bg-white border-b-2 border-black sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4">
+      <div className="max-w-7xl mx-auto px-3 sm:px-4">
         <div className="flex items-center justify-between h-16 gap-3">
           <Link to="/dashboard" className="flex items-center gap-2 shrink-0">
             <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
               <Sparkles className="w-6 h-6" />
             </div>
-            <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
+            <span className="font-bold text-xl font-[Fredoka] whitespace-nowrap">TaskPay</span>
           </Link>
 
-          <div className="hidden lg:flex items-center gap-1 min-w-0">
-            {navItems.map(item => (
+          <div className="hidden lg:flex items-center gap-1 min-w-0 flex-1 justify-center">
+            {primaryNav.map(item => (
               <Link
                 key={item.to}
                 to={item.to}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-colors font-medium text-sm ${
+                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl transition-colors font-medium text-sm whitespace-nowrap ${
                   isActive(item.to) ? "bg-[hsl(var(--primary)/0.35)]" : "hover:bg-[hsl(var(--primary)/0.2)]"
                 }`}
                 data-testid={`nav-${item.to.slice(1)}`}
               >
-                <item.icon className="w-4 h-4" />
+                <item.icon className="w-4 h-4 shrink-0" />
                 {item.label}
               </Link>
             ))}
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((open) => !open)}
+                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl transition-colors font-medium text-sm whitespace-nowrap ${
+                  moreActive || moreOpen ? "bg-[hsl(var(--primary)/0.35)]" : "hover:bg-[hsl(var(--primary)/0.2)]"
+                }`}
+                data-testid="nav-more"
+                aria-expanded={moreOpen}
+              >
+                {t("nav.more")}
+                <ChevronDown className="w-4 h-4" />
+              </button>
+              {moreOpen && (
+                <div className="absolute left-0 mt-2 w-52 bg-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] overflow-hidden z-50">
+                  {moreNav.map((item) => (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      onClick={() => setMoreOpen(false)}
+                      className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap ${
+                        isActive(item.to) ? "bg-[hsl(var(--primary)/0.3)]" : "hover:bg-[hsl(var(--primary)/0.2)]"
+                      }`}
+                      data-testid={`nav-${item.to.slice(1)}`}
+                    >
+                      <item.icon className="w-4 h-4" />
+                      {item.label}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="xl:hidden w-full flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-red-600 hover:bg-red-50 whitespace-nowrap"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    {t("nav.logout")}
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="flex items-center gap-1.5 px-2.5 sm:px-4 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl whitespace-nowrap">
               <Star className="w-4 h-4" />
-              <span className="font-bold text-sm sm:text-base">{user?.points || 0} pkt</span>
+              <span className="font-bold text-sm">{user?.points || 0} pkt</span>
             </div>
 
             <ThemeToggle />
@@ -280,8 +284,9 @@ const Navigation = () => {
 
             <button
               onClick={handleLogout}
-              className="hidden lg:flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors"
+              className="hidden xl:inline-flex items-center justify-center gap-2 px-2.5 py-2 text-red-600 hover:bg-red-50 rounded-xl transition-colors whitespace-nowrap"
               data-testid="logout-btn"
+              title={t("nav.logout")}
             >
               <LogOut className="w-4 h-4" />
               {t("nav.logout")}
@@ -291,7 +296,7 @@ const Navigation = () => {
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="lg:hidden p-2 rounded-xl border-2 border-black"
               data-testid="mobile-menu-btn"
-              aria-label="Menu"
+              aria-label={t("nav.menu")}
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -337,6 +342,7 @@ const Navigation = () => {
 };
 
 const AppFooter = () => {
+  const { t } = useTranslation();
   return (
     <footer className="bg-white border-t-2 border-black mt-auto">
       <div className="max-w-7xl mx-auto px-4 py-8">
@@ -349,12 +355,12 @@ const AppFooter = () => {
               <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
             </div>
             <p className="text-gray-600 text-sm">
-              Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
+              {t("landing.footerEarn")}
             </p>
           </div>
 
           <div>
-            <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
+            <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
             <div className="space-y-3">
               <a
                 href="https://instagram.com/stroibat_channel"
@@ -389,14 +395,14 @@ const AppFooter = () => {
           <div>
             <h3 className="font-bold font-[Fredoka] mb-4">BLIK</h3>
             <p className="text-gray-600 text-sm mb-2">
-              Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK. 1 zł = 1 punkt.
+              {t("landing.blikInfo")}
             </p>
-            <Link to="/terms" className="font-semibold hover:underline">Regulamin</Link>
+            <Link to="/terms" className="font-semibold hover:underline">{t("nav.terms")}</Link>
           </div>
         </div>
 
         <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
-          © {new Date().getFullYear()} TaskPay. Wszystkie prawa zastrzeżone.
+          © {new Date().getFullYear()} TaskPay. {t("landing.rights")}
         </div>
       </div>
     </footer>
@@ -420,7 +426,7 @@ const AppShell = ({ children }) => (
   <div className="min-h-screen bg-[hsl(var(--background))] flex flex-col">
     <AnnouncementBanner />
     <Navigation />
-    <div className="flex-1">{children}</div>
+    <div className="flex-1 pb-36">{children}</div>
     <AppFooter />
   </div>
 );
@@ -600,7 +606,7 @@ const LandingPage = () => {
       {/* Platforms */}
       <section className="py-16 px-4">
         <div className="max-w-7xl mx-auto text-center">
-          <p className="text-gray-500 mb-8">Wykonuj zadania na popularnych platformach</p>
+          <p className="text-gray-500 mb-8">{t("landing.platforms")}</p>
           <div className="flex flex-wrap justify-center gap-6">
             {[
               { icon: Youtube, color: "text-red-500", bg: "bg-red-100" },
@@ -633,13 +639,13 @@ const LandingPage = () => {
                 <span className="font-bold text-xl font-[Fredoka]">TaskPay</span>
               </div>
               <p className="text-gray-600 text-sm">
-                Zarabiaj wykonując proste zadania w social media. 1 punkt = 1 PLN.
+                {t("landing.footerEarn")}
               </p>
             </div>
 
             {/* Contact */}
             <div>
-              <h3 className="font-bold font-[Fredoka] mb-4">Kontakt</h3>
+              <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
               <div className="space-y-3">
                 <a
                   href="https://instagram.com/stroibat_channel"
@@ -675,15 +681,15 @@ const LandingPage = () => {
             <div>
               <h3 className="font-bold font-[Fredoka] mb-4">BLIK</h3>
               <p className="text-gray-600 text-sm">
-                Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK.
+                {t("landing.payments")}
               </p>
-              <Link to="/terms" className="inline-block mt-2 font-semibold hover:underline">Regulamin</Link>
-            <Link to="/faq" className="inline-block mt-2 ml-3 font-semibold hover:underline">FAQ</Link>
+              <Link to="/terms" className="inline-block mt-2 font-semibold hover:underline">{t("nav.terms")}</Link>
+            <Link to="/faq" className="inline-block mt-2 ml-3 font-semibold hover:underline">{t("faq.title")}</Link>
             </div>
           </div>
 
           <div className="border-t border-gray-200 mt-8 pt-4 text-center text-sm text-gray-500">
-            © {new Date().getFullYear()} TaskPay. Wszystkie prawa zastrzeżone.
+            © {new Date().getFullYear()} TaskPay. {t("landing.rights")}
           </div>
         </div>
       </footer>
@@ -1026,7 +1032,7 @@ const DashboardPage = () => {
                   toast.error(t("common.error"));
                 }
               }}
-              className="px-4 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold disabled:opacity-50"
+              className="px-4 py-2 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50"
               data-testid="claim-daily-bonus"
             >
               {t("checkin.claim")}
@@ -1129,7 +1135,7 @@ const DashboardPage = () => {
                 to="/tasks"
                 className="block mt-4 text-center text-[hsl(var(--primary))] font-semibold hover:underline"
               >
-                Zobacz wszystkie zadania →
+                {t("dashboard.seeAll")}
               </Link>
             )}
           </motion.div>
@@ -1453,7 +1459,7 @@ const TaskDetailPage = () => {
                   ) : (
                     <div>
                       <Upload className="w-12 h-12 mx-auto text-gray-400 mb-2" />
-                      <p className="text-gray-500">Kliknij aby wybrać plik</p>
+                      <p className="text-gray-500">{t("tasks.chooseFile")}</p>
                     </div>
                   )}
                 </label>
@@ -1577,7 +1583,7 @@ const WithdrawalsPage = () => {
             <div className="p-4 bg-yellow-50 border-2 border-yellow-300 rounded-xl mb-4">
               <p className="text-yellow-700">{t("withdrawals.setPayoutFirst")}</p>
               <Link to="/profile" className="text-rose-700 font-semibold hover:underline">
-                Przejdź do profilu →
+                {t("withdrawals.goToProfile")}
               </Link>
             </div>
           )}
@@ -1606,7 +1612,7 @@ const WithdrawalsPage = () => {
 
             {user?.payout_method && (
               <div className="p-4 bg-gray-50 rounded-xl mb-4">
-                <p className="text-sm text-gray-600">Metoda wypłaty:</p>
+                <p className="text-sm text-gray-600">{t("withdrawals.payoutMethod")}:</p>
                 <p className="font-semibold">{t(`profile.methods.${user.payout_method}`)} - {user.payout_details}</p>
               </div>
             )}
@@ -1982,7 +1988,7 @@ const AddTaskPage = () => {
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">{t("addTask.link")}</label>
-                <input type="url" value={formData.task_link} onChange={(e) => setFormData({ ...formData, task_link: e.target.value })} className="w-full input-kawaii" required data-testid="add-task-link" />
+                <input type="url" value={formData.task_link} onChange={(e) => setFormData({ ...formData, task_link: e.target.value })} className="w-full input-kawaii" placeholder={t("addTask.linkPlaceholder")} required data-testid="add-task-link" />
               </div>
               <div>
                 <label className="block text-sm font-medium mb-2">{t("addTask.description")}</label>
@@ -2055,17 +2061,18 @@ const AddTaskPage = () => {
 };
 
 const NotFoundPage = () => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <div className="min-h-screen bg-[hsl(var(--background))] flex items-center justify-center p-4">
       <div className="card-kawaii p-8 bg-white text-center max-w-md w-full">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-3">404</h1>
-        <p className="text-gray-600 mb-6">Ta strona nie istnieje.</p>
+        <p className="text-gray-600 mb-6">{t("notFound.title")}</p>
         <button
           onClick={() => navigate("/")}
           className="px-6 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii"
         >
-          Wróć na stronę główną
+          {t("notFound.home")}
         </button>
       </div>
     </div>
@@ -2128,6 +2135,7 @@ function App() {
           </MaintenanceGate>
         </AuthProvider>
       </BrowserRouter>
+      <AnimeMascot />
     </div>
   );
 }
