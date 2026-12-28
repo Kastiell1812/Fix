@@ -1,0 +1,20 @@
+# TaskPay — Apache rules for home.pl shared hosting
+# Canonical site: https://task-pay.eu
+# home.pl does not support %{SERVER_PORT}; use %{HTTPS} instead.
+
+RewriteEngine On
+
+# Force HTTPS and the apex domain (www -> task-pay.eu)
+RewriteCond %{HTTPS} !=on [OR]
+RewriteCond %{HTTP_HOST} ^www\.task-pay\.eu$ [NC]
+RewriteRule ^ https://task-pay.eu%{REQUEST_URI} [R=301,L]
+
+# Serve existing files and directories as-is
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+# React Router SPA fallback so refresh on /dashboard, /tasks, etc. does not 404
+RewriteRule ^ index.html [L]
+
+# home.pl expects a trailing newline after the last directive
