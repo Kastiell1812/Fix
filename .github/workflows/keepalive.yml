@@ -1,0 +1,14 @@
+name: Keep TaskPay Render Backend Awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - run: curl -fsS --max-time 60 --retry 2 https://taskpay-api-c351.onrender.com/api/health/ready
