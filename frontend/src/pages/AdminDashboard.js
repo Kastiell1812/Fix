@@ -14,6 +14,7 @@ import { useAuth } from "../auth";
 import { isManagerRole, canReviewSubmissions } from "../catalog";
 import ThemeToggle from "../components/ThemeToggle";
 import LanguageSelector from "../components/LanguageSelector";
+import DisplayName from "../components/DisplayName";
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
 const API = `${BACKEND_URL}/api`;
@@ -584,6 +585,68 @@ const AdminUsers = () => {
     return ["user", "tester", "influencer"].includes(target.role);
   };
 
+  const canSetRank = (target) => {
+    if (!currentUser) return false;
+    if (currentUser.role === "owner") return true;
+    if (currentUser.role !== "admin" || isSelf(target)) return false;
+    return ["user", "tester", "influencer"].includes(target.role);
+  };
+
+  const saveRankStyle = async (target, payload) => {
+    try {
+      await axios.put(`${API}/admin/users/${target.user_id}/rank-style`, payload);
+      toast.success(t("common.success"));
+      fetchUsers();
+    } catch (error) {
+      const errorMsg = error.response?.data?.detail;
+      toast.error(typeof errorMsg === "string" ? errorMsg : t("common.error"));
+    }
+  };
+
+  const RankControls = ({ target, compact = false }) => {
+    if (!canSetRank(target)) return null;
+    return (
+      <div className={`flex ${compact ? "flex-col" : "flex-wrap"} gap-2`} data-testid={`rank-controls-${target.user_id}`}>
+        <select
+          className="px-2 py-2 border-2 border-black rounded-lg text-sm bg-white"
+          value={target.custom_nick_style || "auto"}
+          onChange={(e) => saveRankStyle(target, { custom_nick_style: e.target.value })}
+          data-testid={`rank-style-${target.user_id}`}
+          aria-label={t("rank.style")}
+        >
+          <option value="auto">{t("rank.auto")}</option>
+          <option value="none">{t("rank.none")}</option>
+          <option value="gold">{t("rank.gold")}</option>
+          <option value="legend">{t("rank.legend")}</option>
+          <option value="diamond">{t("rank.diamond")}</option>
+          <option value="crown_diamond">{t("rank.crownDiamond")}</option>
+        </select>
+        <select
+          className="px-2 py-2 border-2 border-black rounded-lg text-sm bg-white"
+          value={target.leaderboard_hidden ? "hide" : (target.leaderboard_pin_rank || "")}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (value === "hide") {
+              saveRankStyle(target, { leaderboard_hidden: true, leaderboard_pin_rank: null });
+            } else if (value === "") {
+              saveRankStyle(target, { leaderboard_hidden: false, leaderboard_pin_rank: null });
+            } else {
+              saveRankStyle(target, { leaderboard_hidden: false, leaderboard_pin_rank: Number(value) });
+            }
+          }}
+          data-testid={`rank-pin-${target.user_id}`}
+          aria-label={t("rank.pin")}
+        >
+          <option value="">{t("rank.pinAuto")}</option>
+          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+            <option key={n} value={n}>#{n}</option>
+          ))}
+          <option value="hide">{t("rank.hide")}</option>
+        </select>
+      </div>
+    );
+  };
+
   const handleRoleChange = async (userId, role) => {
     if (currentUser && userId === currentUser.user_id) return;
     try {
@@ -720,7 +783,9 @@ const AdminUsers = () => {
                 <tr key={user.user_id} className={`border-b border-gray-200 ${user.is_blocked ? 'bg-red-50' : ''}`} data-testid={`admin-user-${user.user_id}`}>
                   <td className="px-4 py-3">
                     <div className="font-medium">{user.email}</div>
-                    <div className="text-xs text-gray-500">@{user.nickname}</div>
+                    <div className="text-xs text-gray-500">
+                      <DisplayName user={user} name={`@${user.nickname}`} />
+                    </div>
                     {user.duplicate_ip && (
                       <span className="inline-block mt-1 px-2 py-0.5 bg-orange-100 text-orange-700 rounded text-xs font-semibold">
                         {t("admin.duplicateIp")}
@@ -761,6 +826,7 @@ const AdminUsers = () => {
                         <Coins className="w-4 h-4" />
                         {t("admin.points")}
                       </button>
+                      <RankControls target={user} />
                       {canManage(user) && (
                         <select
                           value={user.role}
@@ -839,7 +905,7 @@ const AdminUsers = () => {
             <div className="flex items-start justify-between gap-3 mb-3">
               <div className="min-w-0">
                 <p className="font-semibold break-all">{user.email}</p>
-                <p className="text-xs text-gray-500">@{user.nickname}</p>
+                <p className="text-xs text-gray-500"><DisplayName user={user} name={`@${user.nickname}`} /></p>
               </div>
               <span className="inline-flex whitespace-nowrap px-3 py-1 bg-[hsl(var(--accent))] rounded-full font-bold text-sm">
                 {user.points} pkt
@@ -870,6 +936,7 @@ const AdminUsers = () => {
                 <Coins className="w-4 h-4" />
                 {t("admin.points")}
               </button>
+              <RankControls target={user} compact />
               {canManage(user) && (
                 <select
                   value={user.role}
@@ -1398,22 +1465,94 @@ const AdminBlacklist = () => {
   );
 };
 
+const AUDIT_ACTIONS = [
+  "submission_approved",
+  "submission_rejected",
+  "payout_completed",
+  "payout_rejected",
+  "settings_update",
+  "blik_confirm",
+  "blik_reject",
+  "user_block",
+  "user_role",
+  "user_delete",
+  "promo_create",
+  "promo_update",
+  "promo_delete",
+  "blacklist_add",
+  "blacklist_delete",
+  "password_reset",
+  "maintenance_update",
+  "points_adjusted",
+  "rank_updated",
+];
+
 const AdminAudit = () => {
   const { t } = useTranslation();
   const [rows, setRows] = useState([]);
   const [error, setError] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
   useEffect(() => {
     axios.get(`${API}/admin/audit-logs`).then((res) => setRows(res.data)).catch(() => setError(t("admin.ownerOnly")));
   }, [t]);
+  const visible = rows.filter((row) => !actionFilter || row.action === actionFilter);
+  const actionLabel = (action) => {
+    const key = `audit.actions.${action}`;
+    const translated = t(key);
+    return translated === key ? action : translated;
+  };
   return (
     <div data-testid="admin-audit">
-      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.auditTitle")}</h1>
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-2">{t("admin.auditTitle")}</h1>
+      <p className="text-sm text-gray-600 mb-4">{t("audit.subtitle")}</p>
+      <div className="flex flex-col sm:flex-row gap-2 mb-4">
+        <label className="text-sm font-medium self-center">{t("audit.filter")}</label>
+        <select
+          className="input-kawaii sm:w-72"
+          value={actionFilter}
+          onChange={(e) => setActionFilter(e.target.value)}
+          data-testid="audit-filter"
+        >
+          <option value="">{t("audit.allActions")}</option>
+          {AUDIT_ACTIONS.map((action) => (
+            <option key={action} value={action}>{actionLabel(action)}</option>
+          ))}
+        </select>
+      </div>
       {error && <p>{error}</p>}
-      {rows.map((row) => (
-        <div key={row.audit_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
-          {row.created_at} • {row.actor_email} • {row.action}
-        </div>
-      ))}
+      {!error && visible.length === 0 && <p data-testid="audit-empty">{t("audit.empty")}</p>}
+      <div className="hidden md:block card-kawaii overflow-hidden bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 border-b-2 border-black">
+            <tr>
+              <th className="px-4 py-3 text-left">{t("audit.when")}</th>
+              <th className="px-4 py-3 text-left">{t("audit.actor")}</th>
+              <th className="px-4 py-3 text-left">{t("audit.action")}</th>
+              <th className="px-4 py-3 text-left">{t("audit.details")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((row) => (
+              <tr key={row.audit_id} className="border-b border-gray-200">
+                <td className="px-4 py-3 whitespace-nowrap">{row.created_at ? new Date(row.created_at).toLocaleString() : "-"}</td>
+                <td className="px-4 py-3">{row.actor_email}</td>
+                <td className="px-4 py-3 font-semibold">{actionLabel(row.action)}</td>
+                <td className="px-4 py-3 break-all">{row.details ? JSON.stringify(row.details) : "-"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="md:hidden space-y-2">
+        {visible.map((row) => (
+          <div key={row.audit_id} className="card-kawaii p-3 bg-white text-sm">
+            <p className="font-semibold">{actionLabel(row.action)}</p>
+            <p>{t("audit.actor")}: {row.actor_email}</p>
+            <p>{t("audit.when")}: {row.created_at ? new Date(row.created_at).toLocaleString() : "-"}</p>
+            <p className="break-all">{t("audit.details")}: {row.details ? JSON.stringify(row.details) : "-"}</p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 };

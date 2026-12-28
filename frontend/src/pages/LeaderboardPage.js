@@ -35,7 +35,6 @@ export default function LeaderboardPage({ Shell }) {
               <div className="flex items-center gap-3">
                 <span className="font-bold w-8">#{row.rank}</span>
                 <Avatar user={row} size={36} />
-                {row.crown && !row.legend && !row.diamond && <span>👑</span>}
                 <DisplayName user={row} name={row.nickname} showRole />
                 <span className="text-xs px-2 py-1 rounded-full bg-gray-100">{t(`levels.${row.level}`)}</span>
               </div>

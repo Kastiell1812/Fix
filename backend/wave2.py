@@ -158,7 +158,189 @@ async def enrich_user_stats(db, user: dict) -> dict:
     user["next_checkin_at"] = next_checkin
     user["can_checkin"] = not last_checkin or last_checkin + timedelta(hours=24) <= utcnow()
     user["streak_days"] = int(user.get("streak_days") or 0)
+    apply_rank_cosmetics(user)
     return user
+
+
+NICK_STYLE_VALUES = {"auto", "none", "gold", "legend", "crown", "diamond", "crown_diamond"}
+
+
+def normalize_custom_nick_style(value) -> Optional[str]:
+    if value is None:
+        return "auto"
+    text = str(value).strip().lower()
+    if text in {"", "auto"}:
+        return "auto"
+    if text == "crown":
+        return "legend"
+    if text in NICK_STYLE_VALUES:
+        return text
+    return None
+
+
+def apply_rank_cosmetics(user: dict, leaderboard_rank: Optional[int] = None) -> dict:
+    approved = int(user.get("approved_tasks") or 0)
+    custom = normalize_custom_nick_style(user.get("custom_nick_style")) or "auto"
+    user["custom_nick_style"] = custom
+
+    if custom == "auto":
+        if approved >= 100:
+            style = "diamond"
+        elif approved >= 50:
+            style = "legend"
+        elif approved >= 20:
+            style = "gold"
+        else:
+            style = "none"
+        user["gold_nickname"] = approved >= 20
+        user["legend"] = approved >= 50
+        user["diamond"] = approved >= 100
+    elif custom == "none":
+        style = "none"
+        user["gold_nickname"] = False
+        user["legend"] = False
+        user["diamond"] = False
+    elif custom == "gold":
+        style = "gold"
+        user["gold_nickname"] = True
+        user["legend"] = False
+        user["diamond"] = False
+    elif custom == "legend":
+        style = "legend"
+        user["gold_nickname"] = True
+        user["legend"] = True
+        user["diamond"] = False
+    elif custom == "diamond":
+        style = "diamond"
+        user["gold_nickname"] = False
+        user["legend"] = False
+        user["diamond"] = True
+    else:
+        style = "crown_diamond"
+        user["gold_nickname"] = False
+        user["legend"] = True
+        user["diamond"] = True
+
+    rank = leaderboard_rank if leaderboard_rank is not None else user.get("leaderboard_rank")
+    try:
+        rank = int(rank) if rank is not None else None
+    except (TypeError, ValueError):
+        rank = None
+
+    has_crown = (
+        style in {"legend", "crown_diamond"}
+        or (custom == "auto" and approved >= 50)
+        or rank == 1
+    )
+    user["nick_style"] = style
+    user["has_crown"] = bool(has_crown)
+    user["crown"] = bool(has_crown)
+    user["leaderboard_rank"] = rank
+    pin = user.get("leaderboard_pin_rank")
+    try:
+        pin = int(pin) if pin not in (None, "", False) else None
+    except (TypeError, ValueError):
+        pin = None
+    user["leaderboard_pin_rank"] = pin if pin and 1 <= pin <= 10 else None
+    user["leaderboard_hidden"] = bool(user.get("leaderboard_hidden"))
+    user["leaderboard_bonus_tasks"] = int(user.get("leaderboard_bonus_tasks") or 0)
+    return user
+
+
+async def _approved_count_maps(db) -> tuple[dict, dict]:
+    now = utcnow()
+    start = datetime(now.year, now.month, 1, tzinfo=timezone.utc).isoformat()
+    monthly_rows = await db.submissions.aggregate([
+        {"$match": {"status": "approved", "reviewed_at": {"$gte": start}}},
+        {"$group": {"_id": "$user_id", "approved_tasks": {"$sum": 1}}},
+    ]).to_list(5000)
+    total_rows = await db.submissions.aggregate([
+        {"$match": {"status": "approved"}},
+        {"$group": {"_id": "$user_id", "approved_tasks": {"$sum": 1}}},
+    ]).to_list(5000)
+    monthly = {row["_id"]: int(row["approved_tasks"] or 0) for row in monthly_rows}
+    total = {row["_id"]: int(row["approved_tasks"] or 0) for row in total_rows}
+    return monthly, total
+
+
+async def build_leaderboard(db) -> list[dict]:
+    monthly, total = await _approved_count_maps(db)
+    users = await db.users.find({"is_blocked": {"$ne": True}}, {"_id": 0, "password_hash": 0}).to_list(5000)
+
+    pinned_slots: dict[int, dict] = {}
+    auto_candidates = []
+    for user in users:
+        if user.get("leaderboard_hidden"):
+            continue
+        bonus = int(user.get("leaderboard_bonus_tasks") or 0)
+        month_score = int(monthly.get(user["user_id"], 0)) + bonus
+        total_score = int(total.get(user["user_id"], 0)) + bonus
+        pin = user.get("leaderboard_pin_rank")
+        try:
+            pin = int(pin) if pin not in (None, "", False) else None
+        except (TypeError, ValueError):
+            pin = None
+        entry = {
+            "user": user,
+            "month_score": month_score,
+            "total_score": total_score,
+        }
+        if pin and 1 <= pin <= 10 and pin not in pinned_slots:
+            pinned_slots[pin] = entry
+        else:
+            auto_candidates.append(entry)
+
+    auto_candidates.sort(key=lambda item: (-item["month_score"], -item["total_score"], item["user"].get("nickname") or ""))
+    auto_candidates = [
+        item for item in auto_candidates
+        if item["month_score"] > 0 or item["total_score"] > 0
+    ]
+
+    ordered = []
+    auto_index = 0
+    for rank in range(1, 11):
+        chosen = pinned_slots.get(rank)
+        if not chosen:
+            while auto_index < len(auto_candidates):
+                candidate = auto_candidates[auto_index]
+                auto_index += 1
+                if candidate["user"]["user_id"] not in {item["user"]["user_id"] for item in pinned_slots.values()}:
+                    chosen = candidate
+                    break
+        if not chosen:
+            continue
+        user = await enrich_user_stats(db, dict(chosen["user"]))
+        apply_rank_cosmetics(user, rank)
+        ordered.append({
+            "rank": rank,
+            "user_id": user["user_id"],
+            "name": user.get("name"),
+            "nickname": user.get("nickname"),
+            "approved_tasks": chosen["month_score"] or chosen["total_score"],
+            "level": user["level"],
+            "gold_nickname": user["gold_nickname"],
+            "legend": user["legend"],
+            "diamond": user.get("diamond"),
+            "trusted_worker": user["trusted_worker"],
+            "role": user.get("role") or "user",
+            "picture": user.get("picture"),
+            "crown": user["has_crown"] or rank <= 3 or user["legend"],
+            "nick_style": user["nick_style"],
+            "has_crown": user["has_crown"] or rank <= 3,
+            "custom_nick_style": user.get("custom_nick_style") or "auto",
+            "leaderboard_pin_rank": user.get("leaderboard_pin_rank"),
+        })
+    return ordered
+
+
+async def leaderboard_rank_map(db) -> dict:
+    rows = await build_leaderboard(db)
+    return {row["user_id"]: row["rank"] for row in rows}
+
+
+async def stamp_leaderboard_rank(db, user: dict) -> dict:
+    ranks = await leaderboard_rank_map(db)
+    return apply_rank_cosmetics(user, ranks.get(user["user_id"]))
 
 
 async def flag_duplicate_ip(db, user: dict, ip: str, event: str) -> None:
@@ -300,6 +482,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
         session_token = await create_session(user["user_id"])
         set_session_cookie(response, session_token)
         user = await enrich_user_stats(db, user)
+        user = await stamp_leaderboard_rank(db, user)
         return auth_payload(user, session_token)
 
     @api_router.get("/public/stats")
@@ -344,42 +527,13 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
         await bump_streak(db, user["user_id"])
         updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
         updated = await enrich_user_stats(db, updated)
+        updated = await stamp_leaderboard_rank(db, updated)
         return {"bonus": DAILY_CHECKIN_BONUS, "user": public_user(updated)}
 
     @api_router.get("/leaderboard")
     async def leaderboard(request: Request):
         await get_current_user(request)
-        now = utcnow()
-        start = datetime(now.year, now.month, 1, tzinfo=timezone.utc).isoformat()
-        pipeline = [
-            {"$match": {"status": "approved", "reviewed_at": {"$gte": start}}},
-            {"$group": {"_id": "$user_id", "approved_tasks": {"$sum": 1}}},
-            {"$sort": {"approved_tasks": -1}},
-            {"$limit": 10},
-        ]
-        rows = await db.submissions.aggregate(pipeline).to_list(10)
-        result = []
-        for index, row in enumerate(rows, start=1):
-            user = await db.users.find_one({"user_id": row["_id"]}, {"_id": 0, "password_hash": 0})
-            if not user:
-                continue
-            user = await enrich_user_stats(db, user)
-            result.append({
-                "rank": index,
-                "user_id": user["user_id"],
-                "name": user.get("name"),
-                "nickname": user.get("nickname"),
-                "approved_tasks": row["approved_tasks"],
-                "level": user["level"],
-                "gold_nickname": user["gold_nickname"],
-                "legend": user["legend"],
-                "diamond": user.get("diamond"),
-                "trusted_worker": user["trusted_worker"],
-                "role": user.get("role") or "user",
-                "picture": user.get("picture"),
-                "crown": index <= 3 or user["legend"],
-            })
-        return result
+        return await build_leaderboard(db)
 
     @api_router.get("/notifications")
     async def list_notifications(request: Request):

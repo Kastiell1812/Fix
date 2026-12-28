@@ -1,90 +1,83 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../auth";
+import { subscribeCoinDrop } from "../coinDrop";
 
 const STORAGE_KEY = "taskpay_mascot_hidden";
 const PHRASES = ["hello", "bonus", "tasks"];
+const WALK_FRAMES = [
+  "/pixel-art/mascot-walk1.png",
+  "/pixel-art/mascot-stand.png",
+  "/pixel-art/mascot-walk2.png",
+  "/pixel-art/mascot-stand.png",
+];
+const STAND_FRAME = "/pixel-art/mascot-stand.png";
+const HOP_FRAME = "/pixel-art/mascot-walk2.png";
 
-function MascotSvg({ walking, waving, blinking }) {
-  return (
-    <svg viewBox="0 0 160 190" className="w-full h-auto overflow-visible" aria-hidden="true">
-      <ellipse cx="80" cy="178" rx="34" ry="7" fill="rgba(0,0,0,0.16)" />
+function playCoinChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [988, 1319];
+    notes.forEach((freq, index) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "square";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.045, now + 0.02 + index * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16 + index * 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + index * 0.08);
+      osc.stop(now + 0.22 + index * 0.1);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 500);
+  } catch {
+    // Audio can be blocked by the browser; the visual coin still plays.
+  }
+}
 
-      <g className={walking ? "mascot-arm-left" : ""}>
-        <path d="M52 92 C40 104, 36 122, 42 132" fill="none" stroke="#f6c7b0" strokeWidth="10" strokeLinecap="round" />
-        <circle cx="42" cy="134" r="7" fill="#f6c7b0" />
-      </g>
-      <g className={waving ? "mascot-wave" : walking ? "mascot-arm-right" : ""}>
-        <path d="M108 92 C122 100, 128 116, 124 128" fill="none" stroke="#f6c7b0" strokeWidth="10" strokeLinecap="round" />
-        <circle cx="124" cy="130" r="7" fill="#f6c7b0" />
-      </g>
-
-      <g className={walking ? "mascot-leg-left" : ""}>
-        <path d="M68 138 L64 168" stroke="#3b3358" strokeWidth="11" strokeLinecap="round" />
-        <ellipse cx="62" cy="172" rx="11" ry="5" fill="#ff8fab" />
-      </g>
-      <g className={walking ? "mascot-leg-right" : ""}>
-        <path d="M92 138 L98 168" stroke="#3b3358" strokeWidth="11" strokeLinecap="round" />
-        <ellipse cx="100" cy="172" rx="11" ry="5" fill="#ff8fab" />
-      </g>
-
-      <path d="M50 96 C50 84, 110 84, 110 96 L116 140 C116 150, 44 150, 44 140 Z" fill="#ff9eb5" stroke="#2d2d2d" strokeWidth="2.4" />
-      <path d="M58 96 L80 112 L102 96" fill="#fff7fb" stroke="#2d2d2d" strokeWidth="2" />
-      <circle cx="80" cy="122" r="8" fill="#ffe08a" stroke="#2d2d2d" strokeWidth="1.8" />
-      <path d="M80 117 L81.6 120.6 L85.5 121 L82.6 123.6 L83.5 127.4 L80 125.4 L76.5 127.4 L77.4 123.6 L74.5 121 L78.4 120.6 Z" fill="#f59e0b" />
-
-      <g className="mascot-hair-back">
-        <path d="M38 58 C34 28, 126 24, 124 60 C128 92, 112 108, 108 86 C96 108, 64 108, 52 86 C46 104, 34 90, 38 58 Z" fill="#5b3a8c" stroke="#2d2d2d" strokeWidth="2.4" />
-        <path d="M112 54 C138 62, 142 98, 124 112 C132 86, 122 70, 110 64 Z" fill="#6d4aa3" stroke="#2d2d2d" strokeWidth="2.2" />
-      </g>
-
-      <circle cx="80" cy="62" r="34" fill="#ffd8c4" stroke="#2d2d2d" strokeWidth="2.4" />
-      <ellipse cx="62" cy="70" rx="6" ry="3.4" fill="#ffb3c1" opacity="0.85" />
-      <ellipse cx="98" cy="70" rx="6" ry="3.4" fill="#ffb3c1" opacity="0.85" />
-
-      <g className="mascot-bangs">
-        <path d="M48 58 C52 30, 110 28, 114 58 C104 46, 92 50, 80 42 C70 52, 58 48, 48 58 Z" fill="#6d4aa3" stroke="#2d2d2d" strokeWidth="2.2" />
-      </g>
-
-      {blinking ? (
-        <>
-          <path d="M60 64 Q68 68 76 64" fill="none" stroke="#2d2d2d" strokeWidth="2.4" strokeLinecap="round" />
-          <path d="M84 64 Q92 68 100 64" fill="none" stroke="#2d2d2d" strokeWidth="2.4" strokeLinecap="round" />
-        </>
-      ) : (
-        <>
-          <ellipse cx="68" cy="64" rx="8" ry="10" fill="#fff" stroke="#2d2d2d" strokeWidth="1.8" />
-          <ellipse cx="92" cy="64" rx="8" ry="10" fill="#fff" stroke="#2d2d2d" strokeWidth="1.8" />
-          <circle cx="69" cy="65" r="5.2" fill="#3b82f6" />
-          <circle cx="93" cy="65" r="5.2" fill="#3b82f6" />
-          <circle cx="70.4" cy="63.2" r="1.8" fill="#fff" />
-          <circle cx="94.4" cy="63.2" r="1.8" fill="#fff" />
-        </>
-      )}
-
-      <path d="M74 78 Q80 84 86 78" fill="none" stroke="#d97706" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="118" cy="48" r="7" fill="#facc15" stroke="#2d2d2d" strokeWidth="1.8" />
-      <path d="M118 44.5 L119.2 47.4 L122.3 47.6 L120 49.6 L120.8 52.6 L118 51 L115.2 52.6 L116 49.6 L113.7 47.6 L116.8 47.4 Z" fill="#fff7cc" />
-    </svg>
-  );
+function formatAmount(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value === 0) return "";
+  return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.00$/, "");
 }
 
 export default function AnimeMascot() {
   const { t } = useTranslation();
+  const auth = useAuth();
+  const user = auth?.user;
   const [hidden, setHidden] = useState(() => localStorage.getItem(STORAGE_KEY) === "1");
   const [x, setX] = useState(16);
   const [dir, setDir] = useState(1);
   const [walking, setWalking] = useState(true);
-  const [waving, setWaving] = useState(false);
-  const [blinking, setBlinking] = useState(false);
+  const [frame, setFrame] = useState(0);
   const [speech, setSpeech] = useState("");
   const [width, setWidth] = useState(120);
+  const [coin, setCoin] = useState(null);
+  const [hopping, setHopping] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const showCrown = Boolean(
+    user?.has_crown
+    || user?.crown
+    || user?.nick_style === "legend"
+    || user?.nick_style === "crown_diamond"
+    || user?.legend
+    || user?.diamond
+    || (user?.approved_tasks || 0) >= 50
+    || user?.leaderboard_rank === 1
+  );
 
   useEffect(() => {
     const updateWidth = () => {
       const mobile = window.innerWidth < 640;
       const next = mobile
-        ? Math.min(140, Math.max(100, Math.round(window.innerWidth * 0.3)))
-        : 118;
+        ? Math.min(138, Math.max(96, Math.round(window.innerWidth * 0.3)))
+        : 132;
       setWidth(next);
     };
     updateWidth();
@@ -97,16 +90,22 @@ export default function AnimeMascot() {
   }, [hidden]);
 
   useEffect(() => {
-    const blinkTimer = setInterval(() => {
-      setBlinking(true);
-      setTimeout(() => setBlinking(false), 140);
-    }, 2800);
-    return () => clearInterval(blinkTimer);
+    const onMenu = (event) => setMenuOpen(Boolean(event.detail?.open));
+    window.addEventListener("taskpay:mobile-menu", onMenu);
+    return () => window.removeEventListener("taskpay:mobile-menu", onMenu);
   }, []);
 
   useEffect(() => {
+    if (!walking || hopping) return undefined;
+    const timer = setInterval(() => {
+      setFrame((current) => (current + 1) % WALK_FRAMES.length);
+    }, 160);
+    return () => clearInterval(timer);
+  }, [walking, hopping]);
+
+  useEffect(() => {
     if (hidden) return undefined;
-    let frame;
+    let raf;
     let last = performance.now();
     let pauseUntil = 0;
     let currentX = 16;
@@ -121,39 +120,62 @@ export default function AnimeMascot() {
         setWalking(false);
       } else {
         setWalking(true);
-        setWaving(false);
         currentX += currentDir * dt * 0.045;
         if (currentX >= maxX) {
           currentX = maxX;
           currentDir = -1;
           setDir(-1);
           pauseUntil = now + 1400;
-          setWaving(true);
         } else if (currentX <= 12) {
           currentX = 12;
           currentDir = 1;
           setDir(1);
           pauseUntil = now + 1400;
-          setWaving(true);
         } else if (Math.random() < 0.0025) {
           pauseUntil = now + 1600;
-          setWaving(true);
         }
         setX(currentX);
       }
-      frame = requestAnimationFrame(tick);
+      raf = requestAnimationFrame(tick);
     };
 
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, [hidden, width]);
+
+  useEffect(() => {
+    let hopTimer;
+    let coinTimer;
+    let speechTimer;
+    const unsubscribe = subscribeCoinDrop(({ amount }) => {
+      setHopping(true);
+      setCoin({ amount, id: Date.now() });
+      setSpeech(t("mascot.coin"));
+      playCoinChime();
+      clearTimeout(hopTimer);
+      clearTimeout(coinTimer);
+      clearTimeout(speechTimer);
+      hopTimer = setTimeout(() => setHopping(false), 900);
+      coinTimer = setTimeout(() => setCoin(null), 1400);
+      speechTimer = setTimeout(() => setSpeech(""), 2800);
+    });
+    return () => {
+      unsubscribe();
+      clearTimeout(hopTimer);
+      clearTimeout(coinTimer);
+      clearTimeout(speechTimer);
+    };
+  }, [t]);
 
   const speak = () => {
     const key = PHRASES[Math.floor(Math.random() * PHRASES.length)];
     setSpeech(t(`mascot.${key}`));
-    setWaving(true);
     setTimeout(() => setSpeech(""), 3200);
   };
+
+  if (menuOpen) {
+    return null;
+  }
 
   if (hidden) {
     return (
@@ -168,6 +190,9 @@ export default function AnimeMascot() {
     );
   }
 
+  const sprite = hopping ? HOP_FRAME : walking ? WALK_FRAMES[frame] : STAND_FRAME;
+  const popup = formatAmount(coin?.amount);
+
   return (
     <div className="fixed inset-x-0 bottom-0 z-[70] pointer-events-none" data-testid="anime-mascot">
       <div
@@ -179,15 +204,39 @@ export default function AnimeMascot() {
             {speech}
           </div>
         )}
+        {coin && (
+          <div className="mascot-coin-drop" data-testid="mascot-coin" aria-hidden="true">
+            <img src="/pixel-art/pixel-coin.png" alt="" className="mascot-coin-sprite" />
+            <span className="mascot-coin-spark mascot-coin-spark-a" />
+            <span className="mascot-coin-spark mascot-coin-spark-b" />
+            <span className="mascot-coin-spark mascot-coin-spark-c" />
+            {popup ? <span className="mascot-coin-popup">+{popup} pkt 🪙</span> : <span className="mascot-coin-popup">🪙</span>}
+          </div>
+        )}
         <button
           type="button"
           onClick={speak}
-          className={`block w-full bg-transparent border-0 p-0 ${waving ? "mascot-bounce" : ""}`}
+          className="relative block w-full bg-transparent border-0 p-0"
           style={{ transform: `scaleX(${dir})` }}
           aria-label={t("mascot.hello")}
           data-testid="mascot-character"
         >
-          <MascotSvg walking={walking} waving={waving} blinking={blinking} />
+          <span className={`relative block ${hopping ? "mascot-happy-hop" : ""}`}>
+            {showCrown && (
+              <img
+                src="/pixel-art/pixel-crown.png"
+                alt=""
+                className="mascot-pixel-crown"
+                data-testid="mascot-crown"
+              />
+            )}
+            <img
+              src={sprite}
+              alt=""
+              className="mascot-pixel-sprite"
+              draggable="false"
+            />
+          </span>
         </button>
       </div>
       <button

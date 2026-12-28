@@ -756,3 +756,132 @@ def test_wave3_passwords_payouts_hide_audit_maintenance(client):
     config = client.get("/api/public/config")
     assert config.json()["maintenance_mode"] is True
     client.put("/api/admin/maintenance", json={"maintenance_mode": False, "maintenance_message": ""}, headers=owner_headers)
+
+
+def test_profile_update_keeps_own_nickname_and_avatar(client):
+    user_res, payload = register_user(client, "prof")
+    headers = auth_header(user_res.json()["session_token"])
+    other_res, other_payload = register_user(client, "other")
+    other_headers = auth_header(other_res.json()["session_token"])
+
+    keep = client.put("/api/auth/profile", json={
+        "name": "Kept Name",
+        "nickname": payload["nickname"],
+        "payout_method": "blik",
+        "payout_details": "500600700",
+    }, headers=headers)
+    assert keep.status_code == 200
+    body = keep.json()
+    assert body["nickname"] == payload["nickname"]
+    assert body["name"] == "Kept Name"
+    assert body["payout_details"] == "500600700"
+    assert "nick_style" in body
+    assert "password_hash" not in body
+
+    renamed = client.put("/api/auth/profile", json={
+        "name": "Newest Name",
+        "nickname": f"{payload['nickname']}x",
+    }, headers=headers)
+    assert renamed.status_code == 200
+    assert renamed.json()["nickname"] == f"{payload['nickname']}x"
+
+    taken = client.put("/api/auth/profile", json={
+        "nickname": other_payload["nickname"],
+    }, headers=headers)
+    assert taken.status_code == 400
+    assert taken.json()["detail"] == "Nickname already taken"
+
+    blank = client.put("/api/auth/profile", json={"nickname": "   "}, headers=headers)
+    assert blank.status_code == 422
+
+    avatar = client.post(
+        "/api/profile/avatar",
+        files={"avatar": ("face.png", io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "image/png")},
+        headers=headers,
+    )
+    assert avatar.status_code == 200
+    assert avatar.json()["picture"]
+
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    owner_me = client.get("/api/auth/me", headers=owner_headers).json()
+    owner_save = client.put("/api/auth/profile", json={
+        "name": owner_me["name"],
+        "nickname": owner_me["nickname"],
+        "payout_details": "501502503",
+    }, headers=owner_headers)
+    assert owner_save.status_code == 200
+    assert owner_save.json()["nickname"] == owner_me["nickname"]
+    assert other_headers
+
+
+def test_manual_rank_style_crown_and_hybrid_leaderboard(client):
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    user_res, _ = register_user(client, "rank")
+    user = user_res.json()
+    headers = auth_header(user["session_token"])
+    admin_res, _ = register_user(client, "rankadm")
+    admin_user = admin_res.json()
+    client.put(f"/api/admin/users/{admin_user['user_id']}/role", json={"role": "admin"}, headers=owner_headers)
+    admin_login = client.post("/api/auth/login", json={"email": admin_user["email"], "password": "secret12"})
+    admin_headers = auth_header(admin_login.json()["session_token"])
+
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["nick_style"] == "none"
+    assert me["has_crown"] is False
+
+    granted = client.put(
+        f"/api/admin/users/{user['user_id']}/rank-style",
+        json={"custom_nick_style": "legend", "leaderboard_pin_rank": 1},
+        headers=owner_headers,
+    )
+    assert granted.status_code == 200
+    assert granted.json()["nick_style"] == "legend"
+    assert granted.json()["has_crown"] is True
+    assert granted.json()["leaderboard_pin_rank"] == 1
+
+    me_after = client.get("/api/auth/me", headers=headers).json()
+    assert me_after["has_crown"] is True
+    assert me_after["nick_style"] == "legend"
+
+    public = client.get(f"/api/public/profile/{user['user_id']}")
+    assert public.status_code == 200
+    assert public.json()["has_crown"] is True
+
+    board = client.get("/api/leaderboard", headers=headers)
+    assert board.status_code == 200
+    rows = board.json()
+    assert rows
+    assert rows[0]["user_id"] == user["user_id"]
+    assert rows[0]["rank"] == 1
+    assert rows[0]["has_crown"] is True
+
+    owner_self = client.put(
+        f"/api/admin/users/{owner['user_id']}/rank-style",
+        json={"custom_nick_style": "crown_diamond"},
+        headers=owner_headers,
+    )
+    assert owner_self.status_code == 200
+    assert owner_self.json()["nick_style"] == "crown_diamond"
+    assert owner_self.json()["has_crown"] is True
+
+    admin_blocked = client.put(
+        f"/api/admin/users/{owner['user_id']}/rank-style",
+        json={"custom_nick_style": "gold"},
+        headers=admin_headers,
+    )
+    assert admin_blocked.status_code == 403
+
+    hidden = client.put(
+        f"/api/admin/users/{user['user_id']}/rank-style",
+        json={"leaderboard_hidden": True, "leaderboard_pin_rank": None},
+        headers=owner_headers,
+    )
+    assert hidden.status_code == 200
+    board_hidden = client.get("/api/leaderboard", headers=headers).json()
+    assert all(row["user_id"] != user["user_id"] for row in board_hidden)
+
+    audit = client.get("/api/admin/audit-logs", headers=owner_headers)
+    assert audit.status_code == 200
+    assert any(row["action"] == "rank_updated" for row in audit.json())
