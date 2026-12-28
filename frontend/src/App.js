@@ -11,7 +11,7 @@ import { Toaster, toast } from "sonner";
 import {
   Home, ListTodo, Wallet, User, LogOut, Menu, X, Shield,
   Youtube, Instagram, Send, MapPin, Music2, Upload, Check,
-  ChevronRight, ChevronDown, Star, Sparkles, Plus, Phone, Facebook,
+  ChevronRight, ChevronDown, Star, Sparkles, Plus, Facebook,
   Trophy, ScrollText, LifeBuoy
 } from "lucide-react";
 import AdminDashboard from "./pages/AdminDashboard";
@@ -31,6 +31,10 @@ import LanguageSelector from "./components/LanguageSelector";
 import Avatar from "./components/Avatar";
 import FaqPage from "./pages/FaqPage";
 import AnimeMascot from "./components/AnimeMascot";
+import { apiErrorMessage } from "./apiError";
+import { emitCoinDrop } from "./coinDrop";
+import usePublicConfig, { enabledPlatforms } from "./usePublicConfig";
+import SocialLinks from "./components/SocialLinks";
 
 export { useAuth };
 
@@ -78,6 +82,19 @@ const MapsHoldNote = ({ eligibleAt }) => {
 const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  const previousPoints = useRef(null);
+
+  useEffect(() => {
+    if (!user) {
+      previousPoints.current = null;
+      return;
+    }
+    const points = Number(user.points) || 0;
+    if (previousPoints.current != null && points > previousPoints.current) {
+      emitCoinDrop(Number((points - previousPoints.current).toFixed(2)));
+    }
+    previousPoints.current = points;
+  }, [user]);
 
   useEffect(() => {
     let cancelled = false;
@@ -170,6 +187,13 @@ const Navigation = () => {
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("taskpay:mobile-menu", { detail: { open: mobileMenuOpen } }));
+    return () => {
+      window.dispatchEvent(new CustomEvent("taskpay:mobile-menu", { detail: { open: false } }));
+    };
+  }, [mobileMenuOpen]);
+
   const handleLogout = async () => {
     try {
       await axios.post(`${API}/auth/logout`);
@@ -206,14 +230,14 @@ const Navigation = () => {
   const moreActive = moreNav.some((item) => isActive(item.to));
 
   return (
-    <nav className="bg-white border-b-2 border-black sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4">
-        <div className="flex items-center justify-between h-16 gap-3">
-          <Link to="/dashboard" className="flex items-center gap-2 shrink-0">
-            <div className="w-10 h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center">
-              <Sparkles className="w-6 h-6" />
+    <nav className={`bg-white border-b-2 border-black sticky top-0 ${mobileMenuOpen ? "z-[80]" : "z-40"}`}>
+      <div className="max-w-7xl mx-auto px-2 sm:px-4">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-1.5 sm:gap-3 min-w-0">
+          <Link to="/dashboard" className="flex items-center gap-1.5 sm:gap-2 shrink min-w-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-[hsl(var(--primary))] rounded-xl border-2 border-black flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
             </div>
-            <span className="font-bold text-xl font-[Fredoka] whitespace-nowrap">TaskPay</span>
+            <span className="font-bold text-base sm:text-xl font-[Fredoka] whitespace-nowrap">TaskPay</span>
           </Link>
 
           <div className="hidden lg:flex items-center gap-1 min-w-0 flex-1 justify-center">
@@ -272,12 +296,15 @@ const Navigation = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl whitespace-nowrap">
-              <Star className="w-4 h-4" />
-              <span className="font-bold text-sm">{user?.points || 0} pkt</span>
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 px-1.5 py-1 sm:gap-1.5 sm:px-3 sm:py-2 bg-[hsl(var(--accent))] border-2 border-black rounded-xl whitespace-nowrap">
+              <Star className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              <span className="font-bold text-xs sm:text-sm">{user?.points || 0}<span className="hidden sm:inline"> pkt</span></span>
             </div>
 
+            <div className="hidden md:flex items-center max-w-[140px] truncate">
+              <DisplayName user={user} name={user?.nickname} />
+            </div>
             <ThemeToggle />
             <NotificationBell />
             <LanguageSelector />
@@ -294,7 +321,7 @@ const Navigation = () => {
 
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-xl border-2 border-black"
+              className="lg:hidden inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border-2 border-black shrink-0"
               data-testid="mobile-menu-btn"
               aria-label={t("nav.menu")}
             >
@@ -309,7 +336,7 @@ const Navigation = () => {
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
-              className="lg:hidden overflow-hidden border-t-2 border-black"
+              className="lg:hidden overflow-hidden border-t-2 border-black relative z-[80] bg-white"
             >
               <div className="py-4 space-y-2">
                 {navItems.map(item => (
@@ -343,6 +370,7 @@ const Navigation = () => {
 
 const AppFooter = () => {
   const { t } = useTranslation();
+  const config = usePublicConfig();
   return (
     <footer className="bg-white border-t-2 border-black mt-auto">
       <div className="max-w-7xl mx-auto px-4 py-8">
@@ -361,35 +389,7 @@ const AppFooter = () => {
 
           <div>
             <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
-            <div className="space-y-3">
-              <a
-                href="https://instagram.com/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
-              >
-                <Instagram className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://t.me/stroibat_channel"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
-              >
-                <Send className="w-5 h-5" />
-                <span>@stroibat_channel</span>
-              </a>
-              <a
-                href="https://wa.me/48507771305"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
-              >
-                <Phone className="w-5 h-5" />
-                <span>+48 507 771 305</span>
-              </a>
-            </div>
+            <SocialLinks config={config} placement="footer" />
           </div>
 
           <div>
@@ -487,6 +487,8 @@ const LandingStats = () => {
 const LandingPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   return (
     <div className="min-h-screen bg-[hsl(var(--background))]">
@@ -545,17 +547,20 @@ const LandingPage = () => {
               </div>
             </motion.div>
 
+            {config.show_hero_art !== false && (
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.6, delay: 0.2 }}
               className="relative"
             >
-              <div className="card-kawaii p-4 sm:p-6 bg-white">
+              <div className="card-kawaii p-3 sm:p-4 bg-white dark:bg-[hsl(var(--card))] rounded-3xl border-2 border-black shadow-[6px_6px_0_0_rgba(0,0,0,1)]">
                 <img
-                  src="https://images.pexels.com/photos/16887187/pexels-photo-16887187.png"
+                  src="/pixel-art/pixel-hero.jpg"
                   alt="TaskPay"
-                  className="w-full h-56 sm:h-64 object-cover rounded-xl border-2 border-black"
+                  className="w-full h-56 sm:h-72 md:h-80 object-cover rounded-3xl border-2 border-black"
+                  style={{ imageRendering: "pixelated" }}
+                  data-testid="landing-pixel-hero"
                 />
               </div>
               <div className="absolute -top-3 -right-2 sm:-top-4 sm:-right-4 w-14 h-14 sm:w-20 sm:h-20 bg-[hsl(var(--secondary))] rounded-2xl border-2 border-black flex items-center justify-center animate-float">
@@ -565,6 +570,7 @@ const LandingPage = () => {
                 <Instagram className="w-6 h-6 sm:w-8 sm:h-8 text-pink-500" />
               </div>
             </motion.div>
+            )}
           </div>
         </div>
       </section>
@@ -609,15 +615,18 @@ const LandingPage = () => {
           <p className="text-gray-500 mb-8">{t("landing.platforms")}</p>
           <div className="flex flex-wrap justify-center gap-6">
             {[
-              { icon: Youtube, color: "text-red-500", bg: "bg-red-100" },
-              { icon: Music2, color: "text-black", bg: "bg-gray-100" },
-              { icon: Instagram, color: "text-pink-500", bg: "bg-pink-100" },
-              { icon: Send, color: "text-blue-500", bg: "bg-blue-100" },
-              { icon: MapPin, color: "text-green-500", bg: "bg-green-100" },
-            ].map((platform, i) => (
+              { id: "youtube", icon: Youtube, color: "text-red-500", bg: "bg-red-100" },
+              { id: "tiktok", icon: Music2, color: "text-black", bg: "bg-gray-100" },
+              { id: "instagram", icon: Instagram, color: "text-pink-500", bg: "bg-pink-100" },
+              { id: "telegram", icon: Send, color: "text-blue-500", bg: "bg-blue-100" },
+              { id: "facebook", icon: Facebook, color: "text-blue-700", bg: "bg-blue-100" },
+              { id: "znanylekarz", icon: Star, color: "text-amber-600", bg: "bg-amber-100" },
+              { id: "google_maps", icon: MapPin, color: "text-green-500", bg: "bg-green-100" },
+            ].filter((platform) => visiblePlatforms.includes(platform.id)).map((platform) => (
               <div
-                key={i}
+                key={platform.id}
                 className={`w-16 h-16 ${platform.bg} rounded-2xl border-2 border-black flex items-center justify-center`}
+                data-testid={`landing-platform-${platform.id}`}
               >
                 <platform.icon className={`w-8 h-8 ${platform.color}`} />
               </div>
@@ -646,35 +655,7 @@ const LandingPage = () => {
             {/* Contact */}
             <div>
               <h3 className="font-bold font-[Fredoka] mb-4">{t("landing.contact")}</h3>
-              <div className="space-y-3">
-                <a
-                  href="https://instagram.com/stroibat_channel"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-pink-500 transition-colors"
-                >
-                  <Instagram className="w-5 h-5" />
-                  <span>@stroibat_channel</span>
-                </a>
-                <a
-                  href="https://t.me/stroibat_channel"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-blue-500 transition-colors"
-                >
-                  <Send className="w-5 h-5" />
-                  <span>@stroibat_channel</span>
-                </a>
-                <a
-                  href="https://wa.me/48507771305"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-3 text-gray-600 hover:text-green-500 transition-colors"
-                >
-                  <Phone className="w-5 h-5" />
-                  <span>+48 507 771 305</span>
-                </a>
-              </div>
+              <SocialLinks config={config} placement="footer" />
             </div>
 
             {/* Payment */}
@@ -1026,6 +1007,7 @@ const DashboardPage = () => {
               onClick={async () => {
                 try {
                   const res = await axios.post(`${API}/checkin`);
+                  emitCoinDrop(res.data.bonus ?? 0.5);
                   setUser(res.data.user);
                   toast.success("+0.50 zł");
                 } catch (error) {
@@ -1049,6 +1031,7 @@ const DashboardPage = () => {
               const code = e.target.elements.promo.value;
               try {
                 const res = await axios.post(`${API}/promo/redeem`, { code });
+                emitCoinDrop(res.data.reward);
                 setUser(res.data.user);
                 toast.success(`+${res.data.reward} zł`);
               } catch (error) {
@@ -1195,6 +1178,8 @@ const TasksPage = () => {
   const [sort, setSort] = useState("newest");
   const [query, setQuery] = useState("");
   const [showHidden, setShowHidden] = useState(false);
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   const loadTasks = useCallback(() => {
     axios.get(`${API}/tasks${showHidden ? "?include_hidden=true" : ""}`)
@@ -1237,7 +1222,7 @@ const TasksPage = () => {
 
         {/* Filters */}
         <div className="flex flex-wrap gap-2 mb-8">
-          {["all", ...PLATFORMS].map(platform => (
+          {["all", ...visiblePlatforms].map(platform => (
             <button
               key={platform}
               onClick={() => setFilter(platform)}
@@ -1360,6 +1345,7 @@ const TaskDetailPage = () => {
       await axios.post(`${API}/submissions?task_id=${taskId}`, formData, {
         headers: { "Content-Type": "multipart/form-data" }
       });
+      emitCoinDrop(task?.reward_points || 1);
       toast.success(t("common.success"));
       navigate("/dashboard");
     } catch (error) {
@@ -1683,6 +1669,7 @@ const WithdrawalsPage = () => {
 const ProfilePage = () => {
   const { t } = useTranslation();
   const { user, setUser } = useAuth();
+  const profileConfig = usePublicConfig();
   const [formData, setFormData] = useState({
     name: user?.name || "",
     nickname: user?.nickname || "",
@@ -1707,13 +1694,19 @@ const ProfilePage = () => {
     setSaving(true);
 
     try {
-      const response = await axios.put(`${API}/auth/profile`, formData);
+      const payload = {
+        name: (formData.name || "").trim(),
+        nickname: (formData.nickname || "").trim(),
+        payout_details: (formData.payout_details || "").trim(),
+      };
+      if (payload.payout_details) {
+        payload.payout_method = "blik";
+      }
+      const response = await axios.put(`${API}/auth/profile`, payload);
       setUser(response.data);
       toast.success(t("common.success"));
     } catch (error) {
-      const errorDetail = error.response?.data?.detail;
-      const errorMsg = typeof errorDetail === 'string' ? errorDetail : t("common.error");
-      toast.error(errorMsg);
+      toast.error(apiErrorMessage(error, t));
     } finally {
       setSaving(false);
     }
@@ -1725,7 +1718,10 @@ const ProfilePage = () => {
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("profile.title")}</h1>
         <div className="flex items-center gap-3 mb-4">
           <Avatar user={user} size={64} />
-          <DisplayName user={user} name={user?.nickname} showRole />
+          <div>
+            <DisplayName user={user} name={user?.nickname} showRole />
+            <SocialLinks config={profileConfig} placement="profile" className="mt-2" />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2 mb-4">
           {(user?.achievements || []).map((badge) => (
@@ -1738,14 +1734,66 @@ const ProfilePage = () => {
             if (!file) return;
             const data = new FormData();
             data.append("avatar", file);
-            const res = await axios.post(`${API}/profile/avatar`, data);
-            setUser(res.data);
+            try {
+              const res = await axios.post(`${API}/profile/avatar`, data);
+              setUser(res.data);
+              toast.success(t("common.success"));
+            } catch (error) {
+              toast.error(apiErrorMessage(error, t));
+            }
           }} />
           <button type="button" className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => {
-            const res = await axios.delete(`${API}/profile/avatar`);
-            setUser(res.data);
+            try {
+              const res = await axios.delete(`${API}/profile/avatar`);
+              setUser(res.data);
+            } catch (error) {
+              toast.error(apiErrorMessage(error, t));
+            }
           }}>{t("profile.removeAvatar")}</button>
         </div>
+        {user?.role === "owner" && (
+          <form
+            className="card-kawaii p-4 bg-white mb-6 space-y-3"
+            data-testid="owner-rank-preview"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const style = e.target.elements.nickStyle.value;
+              const pin = e.target.elements.pinRank.value;
+              try {
+                const res = await axios.put(`${API}/admin/users/${user.user_id}/rank-style`, {
+                  custom_nick_style: style,
+                  leaderboard_pin_rank: pin === "" ? null : Number(pin),
+                  leaderboard_hidden: e.target.elements.hideBoard.checked,
+                });
+                setUser({ ...user, ...res.data });
+                toast.success(t("common.success"));
+              } catch (error) {
+                toast.error(apiErrorMessage(error, t));
+              }
+            }}
+          >
+            <h2 className="font-bold font-[Fredoka]">{t("rank.title")}</h2>
+            <label className="block text-sm font-medium">{t("rank.style")}</label>
+            <select name="nickStyle" defaultValue={user.custom_nick_style || "auto"} className="w-full input-kawaii" data-testid="owner-nick-style">
+              <option value="auto">{t("rank.auto")}</option>
+              <option value="none">{t("rank.none")}</option>
+              <option value="gold">{t("rank.gold")}</option>
+              <option value="legend">{t("rank.legend")}</option>
+              <option value="diamond">{t("rank.diamond")}</option>
+              <option value="crown_diamond">{t("rank.crownDiamond")}</option>
+            </select>
+            <label className="block text-sm font-medium">{t("rank.pin")}</label>
+            <select name="pinRank" defaultValue={user.leaderboard_pin_rank || ""} className="w-full input-kawaii" data-testid="owner-pin-rank">
+              <option value="">{t("rank.pinAuto")}</option>
+              {[1,2,3,4,5,6,7,8,9,10].map((n) => <option key={n} value={n}>#{n}</option>)}
+            </select>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" name="hideBoard" defaultChecked={Boolean(user.leaderboard_hidden)} />
+              {t("rank.hide")}
+            </label>
+            <button type="submit" className="px-4 py-2 border-2 border-black rounded-xl font-bold">{t("rank.save")}</button>
+          </form>
+        )}
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -1837,7 +1885,7 @@ const ProfilePage = () => {
                 });
                 toast.success(t("common.success"));
               } catch (error) {
-                toast.error(error.response?.data?.detail || t("common.error"));
+                toast.error(apiErrorMessage(error, t));
               }
             }}
           >
@@ -1868,6 +1916,8 @@ const AddTaskPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [paymentInfo, setPaymentInfo] = useState(null);
+  const config = usePublicConfig();
+  const visiblePlatforms = enabledPlatforms(config);
 
   const quantityValue = formData.quantity === "" ? 0 : parseInt(formData.quantity, 10) || 0;
   const priceValue = formData.price_per_completion === "" ? 0 : parseInt(formData.price_per_completion, 10) || 0;
@@ -1887,6 +1937,22 @@ const AddTaskPage = () => {
   useEffect(() => {
     fetchData();
   }, []);
+
+  useEffect(() => {
+    if (visiblePlatforms.length && !visiblePlatforms.includes(formData.platform)) {
+      const next = visiblePlatforms[0];
+      const actions = {
+        youtube: ["like", "comment", "subscribe"],
+        telegram: ["subscribe", "like", "comment"],
+        instagram: ["subscribe", "like", "comment"],
+        tiktok: ["subscribe", "like", "comment"],
+        facebook: ["subscribe", "like", "comment"],
+        znanylekarz: ["review"],
+        google_maps: ["review"],
+      };
+      setFormData((current) => ({ ...current, platform: next, action_type: (actions[next] || ["like"])[0] }));
+    }
+  }, [visiblePlatforms, formData.platform]);
 
   const updatePlatform = (platform) => {
     const actions = {
@@ -1958,7 +2024,7 @@ const AddTaskPage = () => {
                   className="w-full input-kawaii"
                   data-testid="add-task-platform"
                 >
-                  {["youtube", "telegram", "instagram", "tiktok", "facebook", "znanylekarz", "google_maps"].map((platform) => (
+                  {visiblePlatforms.map((platform) => (
                     <option key={platform} value={platform}>{t(`tasks.platforms.${platform}`)}</option>
                   ))}
                 </select>
@@ -2133,9 +2199,9 @@ function App() {
           <MaintenanceGate>
             <AppRouter />
           </MaintenanceGate>
+          <AnimeMascot />
         </AuthProvider>
       </BrowserRouter>
-      <AnimeMascot />
     </div>
   );
 }

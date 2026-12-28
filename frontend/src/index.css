@@ -75,11 +75,12 @@
 }
 
 .gold-shimmer {
-  background: linear-gradient(90deg, #b8860b, #ffd700, #fff3b0, #ffd700, #b8860b);
+  background: linear-gradient(90deg, #8a5a00, #c99212, #f0c14b, #c99212, #8a5a00);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+  -webkit-text-stroke: 0.35px #6b4300;
   animation: goldShimmer 2.4s linear infinite;
 }
 
@@ -292,6 +293,14 @@ html[data-theme="dark"] td {
   color: hsl(var(--foreground));
 }
 
+html[data-theme="dark"] .gold-shimmer,
+html[data-theme="dark"] .diamond-shimmer,
+html[data-theme="dark"] .font-bold.gold-shimmer,
+html[data-theme="dark"] .font-bold.diamond-shimmer {
+  color: transparent;
+  -webkit-text-stroke: 0;
+}
+
 html[data-theme="dark"] .text-rose-700,
 html[data-theme="dark"] .text-red-500,
 html[data-theme="dark"] .text-red-600,
@@ -395,6 +404,107 @@ html[data-theme="dark"] .hover\:bg-green-200:hover {
 .mascot-hair-back, .mascot-bangs { transform-origin: 80px 50px; animation: mascotHair 1.4s ease-in-out infinite; }
 .mascot-wave { transform-origin: 108px 92px; animation: mascotWave 0.45s ease-in-out infinite; }
 .mascot-bounce { animation: mascotBounce 0.5s ease-in-out infinite; }
+
+.mascot-pixel-sprite {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  pointer-events: none;
+}
+
+.mascot-pixel-crown {
+  position: absolute;
+  left: 50%;
+  top: 3%;
+  width: 34%;
+  height: auto;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  animation: mascotCrownDrop 0.7s ease-out, mascotCrownSparkle 1.6s ease-in-out 0.7s infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.mascot-happy-hop {
+  animation: mascotHappyHop 0.55s ease-in-out 2;
+}
+
+.mascot-coin-drop {
+  position: absolute;
+  left: 50%;
+  top: -78px;
+  width: 42px;
+  height: 42px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.mascot-coin-sprite {
+  width: 36px;
+  height: 36px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  animation: mascotCoinDrop 1.15s cubic-bezier(.2,.8,.2,1) forwards;
+}
+
+.mascot-coin-popup {
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+  color: #b8860b;
+  animation: mascotCoinPopup 1.2s ease-out forwards;
+}
+
+.mascot-coin-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #ffe566;
+  box-shadow: 0 0 0 2px #f5c518;
+  image-rendering: pixelated;
+  animation: mascotSpark 0.8s ease-out forwards;
+}
+.mascot-coin-spark-a { left: 2px; top: 18px; }
+.mascot-coin-spark-b { right: 0; top: 8px; animation-delay: 0.08s; }
+.mascot-coin-spark-c { left: 16px; top: 0; animation-delay: 0.14s; }
+
+@keyframes mascotCrownDrop {
+  0% { transform: translateX(-50%) translateY(-18px) scale(0.6); opacity: 0; }
+  70% { transform: translateX(-50%) translateY(3px) scale(1.08); opacity: 1; }
+  100% { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+}
+@keyframes mascotCrownSparkle {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.35); }
+}
+@keyframes mascotHappyHop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes mascotCoinDrop {
+  0% { transform: translateY(-70px) scale(0.7); opacity: 0; }
+  45% { transform: translateY(8px) scale(1.05); opacity: 1; }
+  70% { transform: translateY(-16px) scale(1); }
+  100% { transform: translateY(-28px) scale(0.9); opacity: 0; }
+}
+@keyframes mascotCoinPopup {
+  0% { transform: translateX(-50%) translateY(8px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateX(-50%) translateY(-22px); opacity: 0; }
+}
+@keyframes mascotSpark {
+  0% { transform: scale(0.4); opacity: 0; }
+  40% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0.2) translateY(-12px); opacity: 0; }
+}
 
 html[data-theme="dark"] [data-testid="anime-mascot"] .bg-white,
 html[data-theme="dark"] [data-testid="mascot-show"] {

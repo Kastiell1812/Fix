@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 from typing import Optional
 import uuid
+import re
 import mimetypes
 from datetime import datetime, timezone, timedelta
 import bcrypt
@@ -19,14 +20,18 @@ from wave3 import link_is_blacklisted, log_audit, register_wave3, seed_starter_p
 from wave2 import (
     BLIK_TASK_FEE,
     PAYOUT_FEE,
+    apply_rank_cosmetics,
     bump_streak,
     create_notification,
     enrich_user_stats,
     flag_duplicate_ip,
+    leaderboard_rank_map,
     notify_admin,
+    normalize_custom_nick_style,
     record_transaction,
     register_wave2,
 )
+from pymongo.errors import DuplicateKeyError
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / ".env")
@@ -124,6 +129,16 @@ def public_user(user: dict) -> dict:
     return cleaned
 
 
+async def present_user(user: dict, include_achievements: bool = False) -> dict:
+    enriched = await enrich_user_stats(db, dict(user))
+    ranks = await leaderboard_rank_map(db)
+    apply_rank_cosmetics(enriched, ranks.get(enriched["user_id"]))
+    if include_achievements:
+        from wave3 import compute_achievements
+        enriched["achievements"] = await compute_achievements(db, enriched)
+    return public_user(enriched)
+
+
 def auth_payload(user: dict, session_token: str) -> dict:
     payload = public_user(user)
     payload["session_token"] = session_token
@@ -182,6 +197,16 @@ class UserUpdate(BaseModel):
     payout_method: Optional[str] = None
     payout_details: Optional[str] = None
 
+    @field_validator("name", "nickname")
+    @classmethod
+    def strip_optional_text(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("This field is required")
+        return cleaned
+
     @field_validator("payout_method")
     @classmethod
     def blik_only_payout(cls, value: Optional[str]) -> Optional[str]:
@@ -190,6 +215,20 @@ class UserUpdate(BaseModel):
         if value.lower() != "blik":
             raise ValueError("Only BLIK payouts are supported")
         return "blik"
+
+    @field_validator("payout_details")
+    @classmethod
+    def strip_payout_details(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        return value.strip()
+
+
+class RankStyleUpdate(BaseModel):
+    custom_nick_style: Optional[str] = None
+    leaderboard_pin_rank: Optional[int] = None
+    leaderboard_hidden: Optional[bool] = None
+    leaderboard_bonus_tasks: Optional[int] = None
 
 
 class TaskBase(BaseModel):
@@ -310,6 +349,12 @@ class SiteSettingsUpdate(BaseModel):
     announcement_text: Optional[str] = None
     maintenance_mode: Optional[bool] = None
     maintenance_message: Optional[str] = None
+    enabled_platforms: Optional[list[str]] = None
+    show_mascot: Optional[bool] = None
+    show_hero_art: Optional[bool] = None
+    social_links: Optional[list[dict]] = None
+    show_socials_in_footer: Optional[bool] = None
+    show_socials_in_profile_header: Optional[bool] = None
 
 
 # ===================== AUTH HELPERS =====================
@@ -439,6 +484,28 @@ PLATFORM_ACTIONS = {
     "znanylekarz": {"review"},
     "google_maps": {"review"},
 }
+DEFAULT_ENABLED_PLATFORMS = list(PLATFORM_ACTIONS.keys())
+SOCIAL_PLATFORMS = {"telegram", "instagram", "tiktok", "youtube", "facebook", "x", "website"}
+DEFAULT_SOCIAL_LINKS = [
+    {
+        "id": "soc_instagram",
+        "platform": "instagram",
+        "label": "Instagram",
+        "url": "https://instagram.com/stroibat_channel",
+        "enabled": True,
+        "show_in_footer": True,
+        "show_in_profile_header": True,
+    },
+    {
+        "id": "soc_telegram",
+        "platform": "telegram",
+        "label": "Telegram",
+        "url": "https://t.me/stroibat_channel",
+        "enabled": True,
+        "show_in_footer": True,
+        "show_in_profile_header": True,
+    },
+]
 MIN_PAYOUT_POINTS = 20
 REFERRAL_BONUS_POINTS = 2
 GOOGLE_MAPS_HOLD_HOURS = 48
@@ -462,6 +529,73 @@ def generate_referral_code() -> str:
 
 def generate_payment_comment() -> str:
     return f"TP-{uuid.uuid4().hex[:6].upper()}"
+
+
+def normalize_social_links(values) -> list[dict]:
+    if values is None:
+        return [dict(item) for item in DEFAULT_SOCIAL_LINKS]
+    cleaned = []
+    for raw in values:
+        if not isinstance(raw, dict):
+            continue
+        platform = str(raw.get("platform") or "").strip().lower()
+        url = str(raw.get("url") or "").strip()
+        if platform not in SOCIAL_PLATFORMS:
+            continue
+        if not (url.startswith("http://") or url.startswith("https://")):
+            continue
+        cleaned.append({
+            "id": str(raw.get("id") or f"soc_{uuid.uuid4().hex[:10]}"),
+            "platform": platform,
+            "label": str(raw.get("label") or platform).strip() or platform,
+            "url": url,
+            "enabled": bool(raw.get("enabled", True)),
+            "show_in_footer": bool(raw.get("show_in_footer", True)),
+            "show_in_profile_header": bool(raw.get("show_in_profile_header", True)),
+        })
+    return cleaned
+
+
+def validate_social_links_payload(values) -> list[dict]:
+    if not isinstance(values, list):
+        raise HTTPException(status_code=400, detail="Social links must be a list")
+    cleaned = []
+    for raw in values:
+        if not isinstance(raw, dict):
+            raise HTTPException(status_code=400, detail="Each social link must be an object")
+        platform = str(raw.get("platform") or "").strip().lower()
+        url = str(raw.get("url") or "").strip()
+        if platform not in SOCIAL_PLATFORMS:
+            raise HTTPException(status_code=400, detail="Unsupported social platform")
+        if not (url.startswith("http://") or url.startswith("https://")):
+            raise HTTPException(status_code=400, detail="Social link URL must start with http:// or https://")
+        cleaned.append({
+            "id": str(raw.get("id") or f"soc_{uuid.uuid4().hex[:10]}"),
+            "platform": platform,
+            "label": str(raw.get("label") or platform).strip() or platform,
+            "url": url,
+            "enabled": bool(raw.get("enabled", True)),
+            "show_in_footer": bool(raw.get("show_in_footer", True)),
+            "show_in_profile_header": bool(raw.get("show_in_profile_header", True)),
+        })
+    return cleaned
+
+
+def normalize_enabled_platforms(values) -> list[str]:
+    if not values:
+        return list(DEFAULT_ENABLED_PLATFORMS)
+    cleaned = []
+    for item in values:
+        key = str(item or "").strip().lower()
+        if key in PLATFORM_ACTIONS and key not in cleaned:
+            cleaned.append(key)
+    return cleaned or list(DEFAULT_ENABLED_PLATFORMS)
+
+
+async def assert_platform_enabled(platform: str) -> None:
+    settings = await get_site_settings()
+    if platform not in settings["enabled_platforms"]:
+        raise HTTPException(status_code=400, detail="This service is currently disabled")
 
 
 def normalize_platform_action(platform: str, action_type: Optional[str]) -> tuple[str, str]:
@@ -567,7 +701,7 @@ async def register(data: UserCreate, response: Response, request: Request):
 
     session_token = await create_session(user_id)
     set_session_cookie(response, session_token)
-    user = await enrich_user_stats(db, user)
+    user = await present_user(user, include_achievements=True)
     return auth_payload(user, session_token)
 
 
@@ -590,7 +724,7 @@ async def login(data: UserLogin, response: Response, request: Request):
 
     session_token = await create_session(user["user_id"])
     set_session_cookie(response, session_token)
-    user = await enrich_user_stats(db, user)
+    user = await present_user(user, include_achievements=True)
     return auth_payload(user, session_token)
 
 
@@ -598,10 +732,7 @@ async def login(data: UserLogin, response: Response, request: Request):
 async def get_me(request: Request):
     user = await get_current_user(request)
     user = await ensure_user_referral_code(user)
-    user = await enrich_user_stats(db, user)
-    from wave3 import compute_achievements
-    user["achievements"] = await compute_achievements(db, user)
-    return public_user(user)
+    return await present_user(user, include_achievements=True)
 
 
 @api_router.post("/auth/logout")
@@ -623,21 +754,33 @@ async def update_profile(data: UserUpdate, request: Request):
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
 
     if "nickname" in update_data:
+        nickname = update_data["nickname"]
         existing = await db.users.find_one(
-            {"nickname": update_data["nickname"], "user_id": {"$ne": user["user_id"]}},
+            {
+                "nickname": {"$regex": f"^{re.escape(nickname)}$", "$options": "i"},
+                "user_id": {"$ne": user["user_id"]},
+            },
             {"_id": 0},
         )
         if existing:
             raise HTTPException(status_code=400, detail="Nickname already taken")
+        # Keeping the same nickname, including a case-only change, must succeed.
+        if nickname.lower() == str(user.get("nickname") or "").lower():
+            update_data["nickname"] = nickname
 
-    if update_data.get("payout_details") or update_data.get("payout_method"):
+    if update_data.get("payout_details"):
+        update_data["payout_method"] = "blik"
+    elif update_data.get("payout_method") == "blik" and not (user.get("payout_details") or update_data.get("payout_details")):
         update_data["payout_method"] = "blik"
 
     if update_data:
-        await db.users.update_one({"user_id": user["user_id"]}, {"$set": update_data})
+        try:
+            await db.users.update_one({"user_id": user["user_id"]}, {"$set": update_data})
+        except DuplicateKeyError:
+            raise HTTPException(status_code=400, detail="Nickname already taken")
 
     updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0, "password_hash": 0})
-    return updated
+    return await present_user(updated, include_achievements=True)
 
 
 # ===================== TASK ENDPOINTS =====================
@@ -653,6 +796,7 @@ async def get_tasks(request: Request, include_hidden: bool = False):
         {"_id": 0},
     ).to_list(1000)
     hidden = set(user.get("hidden_task_ids") or [])
+    settings = await get_site_settings()
     visible = []
     for task in tasks:
         quantity = int(task.get("quantity") or 0)
@@ -660,6 +804,8 @@ async def get_tasks(request: Request, include_hidden: bool = False):
         if quantity and approved >= quantity:
             continue
         if not include_hidden and task["task_id"] in hidden:
+            continue
+        if task.get("platform") not in settings["enabled_platforms"]:
             continue
         task["hidden"] = task["task_id"] in hidden
         visible.append(task)
@@ -671,6 +817,9 @@ async def get_task(task_id: str, request: Request):
     await get_current_user(request)
     task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
     if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    settings = await get_site_settings()
+    if task.get("platform") not in settings["enabled_platforms"]:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
 
@@ -872,6 +1021,7 @@ async def admin_create_task(data: TaskCreate, request: Request):
     if blocked:
         raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    await assert_platform_enabled(platform)
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Price per completion must be at least 1")
     if data.quantity < 1:
@@ -1092,6 +1242,7 @@ async def admin_get_users(request: Request, duplicates_only: bool = False):
         }
         for ip in ips:
             ip_counts[ip] = ip_counts.get(ip, 0) + 1
+    ranks = await leaderboard_rank_map(db)
     enriched = []
     for user in users:
         ips = {
@@ -1102,6 +1253,8 @@ async def admin_get_users(request: Request, duplicates_only: bool = False):
         user["registration_ip"] = user.get("registration_ip") or user.get("ip_address")
         if duplicates_only and not duplicate:
             continue
+        user = await enrich_user_stats(db, user)
+        apply_rank_cosmetics(user, ranks.get(user["user_id"]))
         enriched.append(user)
     return enriched
 
@@ -1196,6 +1349,9 @@ async def create_task_request(data: TaskRequestCreate, request: Request):
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Minimalna nagroda to 1 punkt")
 
+    platform, _action = normalize_platform_action(data.platform, getattr(data, "action_type", None))
+    await assert_platform_enabled(platform)
+
     commission = 1
     net_amount = data.payment_amount - commission
 
@@ -1242,6 +1398,12 @@ async def get_site_settings() -> dict:
         "announcement_text": (stored or {}).get("announcement_text") or "",
         "maintenance_mode": bool((stored or {}).get("maintenance_mode")),
         "maintenance_message": (stored or {}).get("maintenance_message") or "",
+        "enabled_platforms": normalize_enabled_platforms((stored or {}).get("enabled_platforms")),
+        "show_mascot": True if stored is None or stored.get("show_mascot") is None else bool(stored.get("show_mascot")),
+        "show_hero_art": True if stored is None or stored.get("show_hero_art") is None else bool(stored.get("show_hero_art")),
+        "social_links": normalize_social_links(None if stored is None or "social_links" not in stored else stored.get("social_links")),
+        "show_socials_in_footer": True if stored is None or stored.get("show_socials_in_footer") is None else bool(stored.get("show_socials_in_footer")),
+        "show_socials_in_profile_header": True if stored is None or stored.get("show_socials_in_profile_header") is None else bool(stored.get("show_socials_in_profile_header")),
     }
 
 
@@ -1251,12 +1413,40 @@ async def public_settings(request: Request):
     return await get_site_settings()
 
 
+@api_router.get("/settings/public")
+async def public_settings_open():
+    settings = await get_site_settings()
+    return {
+        "enabled_platforms": settings["enabled_platforms"],
+        "show_mascot": settings["show_mascot"],
+        "show_hero_art": settings["show_hero_art"],
+        "social_links": settings["social_links"],
+        "show_socials_in_footer": settings["show_socials_in_footer"],
+        "show_socials_in_profile_header": settings["show_socials_in_profile_header"],
+        "announcement_enabled": settings["announcement_enabled"],
+        "announcement_text": settings["announcement_text"],
+        "maintenance_mode": settings["maintenance_mode"],
+        "maintenance_message": settings["maintenance_message"],
+    }
+
+
 @api_router.put("/admin/settings")
 async def update_settings(data: SiteSettingsUpdate, request: Request):
     actor = await get_admin_user(request)
     update = {k: v for k, v in data.model_dump().items() if v is not None}
     if ("maintenance_mode" in update or "maintenance_message" in update) and user_role(actor) != "owner":
         raise HTTPException(status_code=403, detail="Only the owner can change maintenance mode")
+    if "enabled_platforms" in update:
+        cleaned = []
+        for item in update["enabled_platforms"]:
+            key = str(item or "").strip().lower()
+            if key in PLATFORM_ACTIONS and key not in cleaned:
+                cleaned.append(key)
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="At least one platform must stay enabled")
+        update["enabled_platforms"] = cleaned
+    if "social_links" in update:
+        update["social_links"] = validate_social_links_payload(update["social_links"])
     await db.settings.update_one(
         {"key": "site"},
         {"$set": {"key": "site", **update}},
@@ -1273,6 +1463,7 @@ async def create_user_task(data: UserTaskCreate, request: Request):
     if blocked:
         raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
+    await assert_platform_enabled(platform)
     if data.quantity < 1:
         raise HTTPException(status_code=400, detail="Quantity must be at least 1")
     if data.price_per_completion < 1:
@@ -1569,7 +1760,7 @@ async def admin_delete_user(user_id: str, request: Request):
 @api_router.put("/admin/users/{user_id}/points")
 async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request):
     """Admin adds/removes points from user"""
-    await get_admin_user(request)
+    actor = await get_admin_user(request)
 
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
     if not user:
@@ -1589,9 +1780,61 @@ async def admin_add_points(user_id: str, data: AdminAddPoints, request: Request)
         "note": data.note,
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
+    await log_audit(db, actor, "points_adjusted", {"user_id": user_id, "points": data.points})
 
     updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return updated_user
+
+
+def assert_can_set_rank_style(actor: dict, target: dict) -> None:
+    actor_role = user_role(actor)
+    if actor_role == "owner":
+        return
+    if actor_role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    if actor["user_id"] == target["user_id"]:
+        raise HTTPException(status_code=403, detail="Admins cannot change their own rank style")
+    if user_role(target) not in ADMIN_MANAGED_ROLES:
+        raise HTTPException(status_code=403, detail="Admins cannot manage this account")
+
+
+@api_router.put("/admin/users/{user_id}/rank-style")
+async def admin_update_rank_style(user_id: str, data: RankStyleUpdate, request: Request):
+    actor = await get_admin_user(request)
+    target = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not target:
+        raise HTTPException(status_code=404, detail="User not found")
+    assert_can_set_rank_style(actor, target)
+
+    update = {}
+    if data.custom_nick_style is not None:
+        style = normalize_custom_nick_style(data.custom_nick_style)
+        if style is None:
+            raise HTTPException(status_code=400, detail="Invalid nickname style")
+        update["custom_nick_style"] = style
+    if data.leaderboard_hidden is not None:
+        update["leaderboard_hidden"] = bool(data.leaderboard_hidden)
+    if data.leaderboard_bonus_tasks is not None:
+        update["leaderboard_bonus_tasks"] = int(data.leaderboard_bonus_tasks)
+    if "leaderboard_pin_rank" in data.model_fields_set:
+        pin = data.leaderboard_pin_rank
+        if pin in (None, 0):
+            update["leaderboard_pin_rank"] = None
+        elif 1 <= int(pin) <= 10:
+            pin = int(pin)
+            await db.users.update_many(
+                {"leaderboard_pin_rank": pin, "user_id": {"$ne": user_id}},
+                {"$set": {"leaderboard_pin_rank": None}},
+            )
+            update["leaderboard_pin_rank"] = pin
+        else:
+            raise HTTPException(status_code=400, detail="Leaderboard pin must be between 1 and 10")
+
+    if update:
+        await db.users.update_one({"user_id": user_id}, {"$set": update})
+    await log_audit(db, actor, "rank_updated", {"user_id": user_id, **update})
+    updated = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
+    return await present_user(updated)
 
 
 @api_router.get("/admin/users/{user_id}")

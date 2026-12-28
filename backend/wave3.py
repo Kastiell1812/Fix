@@ -146,6 +146,11 @@ def public_profile_payload(user: dict, achievements: list[str]) -> dict:
         "legend": bool(user.get("legend")),
         "diamond": bool(user.get("diamond")),
         "trusted_worker": bool(user.get("trusted_worker")),
+        "nick_style": user.get("nick_style") or "none",
+        "has_crown": bool(user.get("has_crown")),
+        "crown": bool(user.get("crown") or user.get("has_crown")),
+        "custom_nick_style": user.get("custom_nick_style") or "auto",
+        "leaderboard_rank": user.get("leaderboard_rank"),
         "achievements": achievements,
         "created_at": user.get("created_at"),
     }
@@ -175,6 +180,12 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
             "announcement_text": settings.get("announcement_text") or "",
             "maintenance_mode": bool(settings.get("maintenance_mode")),
             "maintenance_message": settings.get("maintenance_message") or "",
+            "enabled_platforms": settings.get("enabled_platforms") or [],
+            "show_mascot": bool(settings.get("show_mascot", True)),
+            "show_hero_art": bool(settings.get("show_hero_art", True)),
+            "social_links": settings.get("social_links") or [],
+            "show_socials_in_footer": bool(settings.get("show_socials_in_footer", True)),
+            "show_socials_in_profile_header": bool(settings.get("show_socials_in_profile_header", True)),
         }
 
     @api_router.get("/public/recent-payouts")
@@ -190,12 +201,16 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
             })
         return result
 
+    @api_router.get("/public/profile/{user_id}")
     @api_router.get("/public/users/{user_id}")
     async def public_user_profile(user_id: str):
         user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
         user = await enrich_user_stats(db, user)
+        from wave2 import apply_rank_cosmetics, leaderboard_rank_map
+        ranks = await leaderboard_rank_map(db)
+        apply_rank_cosmetics(user, ranks.get(user["user_id"]))
         achievements = await compute_achievements(db, user)
         return public_profile_payload(user, achievements)
 
@@ -227,6 +242,8 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
         await record_transaction(db, user["user_id"], "promo_redeem", reward, f"Promo code {code}")
         updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
         updated = await enrich_user_stats(db, updated)
+        from wave2 import stamp_leaderboard_rank
+        updated = await stamp_leaderboard_rank(db, updated)
         return {"reward": reward, "user": public_user(updated)}
 
     @api_router.get("/admin/promo-codes")
@@ -300,6 +317,9 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
         await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"picture": picture}})
         updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
         updated = await enrich_user_stats(db, updated)
+        from wave2 import apply_rank_cosmetics, leaderboard_rank_map
+        ranks = await leaderboard_rank_map(db)
+        apply_rank_cosmetics(updated, ranks.get(updated["user_id"]))
         return public_user(updated)
 
     @api_router.delete("/profile/avatar")
@@ -311,6 +331,8 @@ def register_wave3(api_router: APIRouter, ctx: dict) -> None:
         await db.users.update_one({"user_id": user["user_id"]}, {"$set": {"picture": None}})
         updated = await db.users.find_one({"user_id": user["user_id"]}, {"_id": 0})
         updated = await enrich_user_stats(db, updated)
+        from wave2 import stamp_leaderboard_rank
+        updated = await stamp_leaderboard_rank(db, updated)
         return public_user(updated)
 
     @api_router.get("/admin/blacklist")

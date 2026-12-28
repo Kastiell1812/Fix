@@ -29,12 +29,12 @@ export default function LanguageSelector() {
     <div className="relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl border-2 border-black bg-white hover:bg-gray-50 transition-colors shrink-0"
+        className="flex items-center gap-1 px-1.5 py-1.5 sm:gap-1.5 sm:px-2.5 sm:py-2 rounded-xl border-2 border-black bg-white hover:bg-gray-50 transition-colors shrink-0"
         data-testid="language-selector"
         aria-expanded={isOpen}
       >
-        <Globe className="w-4 h-4" />
-        <span className="font-medium whitespace-nowrap">{currentLang === "en" ? "EN" : currentLang === "ua" ? "UA" : "PL"}</span>
+        <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+        <span className="font-medium text-xs sm:text-sm whitespace-nowrap">{currentLang === "en" ? "EN" : currentLang === "ua" ? "UA" : "PL"}</span>
       </button>
 
       {isOpen && (
