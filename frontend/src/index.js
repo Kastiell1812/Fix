@@ -4,6 +4,9 @@ import "@/index.css";
 import "@/api";
 import App from "@/App";
 
+const savedTheme = localStorage.getItem("theme") || "light";
+document.documentElement.setAttribute("data-theme", savedTheme);
+
 const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>

@@ -66,6 +66,8 @@ def parse_dt(value) -> Optional[datetime]:
 
 
 def compute_level(approved_tasks: int) -> str:
+    if approved_tasks >= 100:
+        return "diamond"
     if approved_tasks >= 50:
         return "legend"
     if approved_tasks >= 20:
@@ -149,6 +151,7 @@ async def enrich_user_stats(db, user: dict) -> dict:
     user["level"] = compute_level(approved)
     user["gold_nickname"] = approved >= 20
     user["legend"] = approved >= 50
+    user["diamond"] = approved >= 100
     user["trusted_worker"] = approved >= TRUSTED_MIN_APPROVED and rate >= TRUSTED_MIN_RATE
     last_checkin = parse_dt(user.get("last_checkin_at"))
     next_checkin = (last_checkin + timedelta(hours=24)).isoformat() if last_checkin else None
@@ -370,7 +373,10 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
                 "level": user["level"],
                 "gold_nickname": user["gold_nickname"],
                 "legend": user["legend"],
+                "diamond": user.get("diamond"),
                 "trusted_worker": user["trusted_worker"],
+                "role": user.get("role") or "user",
+                "picture": user.get("picture"),
                 "crown": index <= 3 or user["legend"],
             })
         return result

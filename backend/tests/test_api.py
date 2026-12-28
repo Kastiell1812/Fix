@@ -634,3 +634,119 @@ def test_google_auth_config_and_errors(client):
     assert created.status_code == 200
     assert created.json()["session_token"]
     assert created.json()["role"] == "user"
+
+
+def test_wave3_promo_diamond_avatar_privacy_blacklist(client):
+    user_res, payload = register_user(client, "w3")
+    user = user_res.json()
+    headers = auth_header(user["session_token"])
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+
+    redeem = client.post("/api/promo/redeem", json={"code": "TaskPayPromo"}, headers=headers)
+    assert redeem.status_code == 200
+    assert redeem.json()["reward"] == 2
+    again = client.post("/api/promo/redeem", json={"code": "TaskPayPromo"}, headers=headers)
+    assert again.status_code == 400
+
+    from wave2 import compute_level
+    assert compute_level(100) == "diamond"
+    assert compute_level(99) == "legend"
+
+    avatar = client.post(
+        "/api/profile/avatar",
+        files={"avatar": ("face.png", io.BytesIO(b"\x89PNG\r\n\x1a\nfake"), "image/png")},
+        headers=headers,
+    )
+    assert avatar.status_code == 200
+    assert avatar.json()["picture"]
+    deleted = client.delete("/api/profile/avatar", headers=headers)
+    assert deleted.status_code == 200
+    assert not deleted.json().get("picture")
+
+    public = client.get(f"/api/public/users/{user['user_id']}")
+    assert public.status_code == 200
+    body = public.json()
+    assert "email" not in body
+    assert "last_ip" not in body
+    assert "registration_ip" not in body
+    assert "points" not in body
+
+    created_bl = client.post("/api/admin/blacklist", json={"pattern": "blocked.example"}, headers=owner_headers)
+    assert created_bl.status_code == 200
+    blocked_task = client.post("/api/my-tasks", json={
+        "platform": "youtube",
+        "action_type": "like",
+        "task_link": "https://blocked.example/video",
+        "description": "Nope",
+        "quantity": 1,
+        "price_per_completion": 2,
+        "payment_method": "blik",
+    }, headers=headers)
+    assert blocked_task.status_code == 400
+
+
+def test_wave3_passwords_payouts_hide_audit_maintenance(client):
+    user_res, payload = register_user(client, "pw")
+    user = user_res.json()
+    headers = auth_header(user["session_token"])
+    changed = client.post("/api/auth/change-password", json={
+        "current_password": "secret12",
+        "new_password": "secret99",
+    }, headers=headers)
+    assert changed.status_code == 200
+    login = client.post("/api/auth/login", json={"email": payload["email"], "password": "secret99"})
+    assert login.status_code == 200
+
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    admin_res, _ = register_user(client, "adm3")
+    admin_user = admin_res.json()
+    client.put(f"/api/admin/users/{admin_user['user_id']}/role", json={"role": "admin"}, headers=owner_headers)
+    admin_login = client.post("/api/auth/login", json={"email": admin_user["email"], "password": "secret12"})
+    admin_headers = auth_header(admin_login.json()["session_token"])
+
+    reset = client.post(f"/api/admin/users/{user['user_id']}/reset-password", headers=owner_headers)
+    assert reset.status_code == 200
+    assert reset.json()["temporary_password"]
+    blocked = client.post(f"/api/admin/users/{owner['user_id']}/reset-password", headers=admin_headers)
+    assert blocked.status_code == 403
+
+    payouts = client.get("/api/public/recent-payouts")
+    assert payouts.status_code == 200
+    for row in payouts.json():
+        assert "***" in row["username"]
+        assert "email" not in row
+
+    task = client.post("/api/admin/tasks", json={
+        "title": "Hide me",
+        "description": "Hide",
+        "platform": "youtube",
+        "action_type": "like",
+        "reward_points": 2,
+        "quantity": 3,
+        "task_link": "https://youtube.com/watch?v=hide",
+    }, headers=owner_headers)
+    task_id = task.json()["task_id"]
+    hide = client.post(f"/api/tasks/{task_id}/hide", json={"hidden": True}, headers=headers)
+    assert hide.status_code == 200
+    feed = client.get("/api/tasks", headers=headers)
+    assert all(item["task_id"] != task_id for item in feed.json())
+    shown = client.get("/api/tasks?include_hidden=true", headers=headers)
+    assert any(item["task_id"] == task_id for item in shown.json())
+
+    audit_admin = client.get("/api/admin/audit-logs", headers=admin_headers)
+    assert audit_admin.status_code == 403
+    audit_owner = client.get("/api/admin/audit-logs", headers=owner_headers)
+    assert audit_owner.status_code == 200
+
+    maint_admin = client.put("/api/admin/settings", json={"maintenance_mode": True}, headers=admin_headers)
+    assert maint_admin.status_code == 403
+    maint_owner = client.put("/api/admin/maintenance", json={
+        "maintenance_mode": True,
+        "maintenance_message": "Back soon",
+    }, headers=owner_headers)
+    assert maint_owner.status_code == 200
+    config = client.get("/api/public/config")
+    assert config.json()["maintenance_mode"] is True
+    client.put("/api/admin/maintenance", json={"maintenance_mode": False, "maintenance_message": ""}, headers=owner_headers)

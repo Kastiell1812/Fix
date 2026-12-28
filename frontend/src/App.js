@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import "@/App.css";
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -26,6 +26,9 @@ import DisplayName from "./components/DisplayName";
 import NotificationBell from "./components/NotificationBell";
 import PayoutProgress from "./components/PayoutProgress";
 import GoogleSignIn from "./components/GoogleSignIn";
+import ThemeToggle from "./components/ThemeToggle";
+import Avatar from "./components/Avatar";
+import FaqPage from "./pages/FaqPage";
 
 export { useAuth };
 
@@ -271,6 +274,7 @@ const Navigation = () => {
               <span className="font-bold text-sm sm:text-base">{user?.points || 0} pkt</span>
             </div>
 
+            <ThemeToggle />
             <NotificationBell />
             <LanguageSelector />
 
@@ -399,8 +403,22 @@ const AppFooter = () => {
   );
 };
 
+const AnnouncementBanner = () => {
+  const [config, setConfig] = useState(null);
+  useEffect(() => {
+    axios.get(`${API}/public/config`).then((res) => setConfig(res.data)).catch(() => {});
+  }, []);
+  if (!config?.announcement_enabled || !config?.announcement_text) return null;
+  return (
+    <div className="bg-[hsl(var(--accent))] border-b-2 border-black px-4 py-2 text-center font-semibold" data-testid="announcement-banner">
+      {config.announcement_text}
+    </div>
+  );
+};
+
 const AppShell = ({ children }) => (
   <div className="min-h-screen bg-[hsl(var(--background))] flex flex-col">
+    <AnnouncementBanner />
     <Navigation />
     <div className="flex-1">{children}</div>
     <AppFooter />
@@ -410,6 +428,31 @@ const AppShell = ({ children }) => (
 // ==================== PAGES ====================
 
 // Landing Page
+const RecentPayouts = () => {
+  const { t } = useTranslation();
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    axios.get(`${API}/public/recent-payouts`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  }, []);
+  if (!rows.length) return null;
+  return (
+    <section className="py-8 px-4" data-testid="recent-payouts">
+      <div className="max-w-5xl mx-auto">
+        <h2 className="text-2xl font-bold font-[Fredoka] mb-4">{t("landing.recentPayouts")}</h2>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {rows.map((row, index) => (
+            <div key={index} className="card-kawaii p-4 bg-white">
+              <p className="font-bold">{row.username}</p>
+              <p>{row.net_amount} zł • {row.method}</p>
+              <p className="text-xs text-gray-500">{row.relative_time}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
 const LandingStats = () => {
   const { t } = useTranslation();
   const [stats, setStats] = useState(null);
@@ -521,6 +564,7 @@ const LandingPage = () => {
       </section>
 
       <LandingStats />
+      <RecentPayouts />
 
       {/* How it works */}
       <section className="py-16 px-4 bg-white border-y-2 border-black">
@@ -634,6 +678,7 @@ const LandingPage = () => {
                 Wypłaty i płatności za zadania są realizowane wyłącznie przez BLIK.
               </p>
               <Link to="/terms" className="inline-block mt-2 font-semibold hover:underline">Regulamin</Link>
+            <Link to="/faq" className="inline-block mt-2 ml-3 font-semibold hover:underline">FAQ</Link>
             </div>
           </div>
 
@@ -990,6 +1035,24 @@ const DashboardPage = () => {
               <p className="text-sm text-gray-600 mt-2">{t("checkin.wait")}: {new Date(user.next_checkin_at).toLocaleString()}</p>
             )}
           </div>
+          <form
+            className="card-kawaii p-4 bg-white mt-4 flex gap-2"
+            data-testid="promo-redeem"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const code = e.target.elements.promo.value;
+              try {
+                const res = await axios.post(`${API}/promo/redeem`, { code });
+                setUser(res.data.user);
+                toast.success(`+${res.data.reward} zł`);
+              } catch (error) {
+                toast.error(error.response?.data?.detail || t("common.error"));
+              }
+            }}
+          >
+            <input name="promo" className="flex-1 input-kawaii" placeholder="TaskPayPromo" />
+            <button type="submit" className="px-4 py-2 border-2 border-black rounded-xl font-bold">{t("promo.redeem")}</button>
+          </form>
           {user?.referral_code && (
             <div className="card-kawaii p-4 bg-white mt-4" data-testid="referral-card">
               <p className="font-semibold mb-1">{t("dashboard.referralTitle")}</p>
@@ -1005,6 +1068,18 @@ const DashboardPage = () => {
                 >
                   {t("dashboard.copy")}
                 </button>
+              </div>
+              <div className="flex flex-wrap gap-2 mt-3">
+                {(() => {
+                  const invite = t("share.invite", { code: user.referral_code });
+                  return (
+                    <>
+                      <a className="px-3 py-1 border-2 border-black rounded-lg text-sm font-semibold" href={`https://t.me/share/url?url=${encodeURIComponent("https://task-pay.eu")}&text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer">Telegram</a>
+                      <a className="px-3 py-1 border-2 border-black rounded-lg text-sm font-semibold" href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer">WhatsApp</a>
+                      <button type="button" className="px-3 py-1 border-2 border-black rounded-lg text-sm font-semibold" onClick={() => { navigator.clipboard.writeText(invite); toast.success(t("dashboard.copied")); }}>{t("share.copyInvite")}</button>
+                    </>
+                  );
+                })()}
               </div>
               <p className="text-sm text-gray-600 mt-2">{t("dashboard.referralHint")}</p>
             </div>
@@ -1112,13 +1187,19 @@ const TasksPage = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [sort, setSort] = useState("newest");
+  const [query, setQuery] = useState("");
+  const [showHidden, setShowHidden] = useState(false);
 
-  useEffect(() => {
-    axios.get(`${API}/tasks`)
+  const loadTasks = useCallback(() => {
+    axios.get(`${API}/tasks${showHidden ? "?include_hidden=true" : ""}`)
       .then(res => setTasks(res.data))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [showHidden]);
+
+  useEffect(() => {
+    loadTasks();
+  }, [loadTasks]);
 
   const getPlatformIcon = (platform) => {
     const icons = {
@@ -1132,6 +1213,10 @@ const TasksPage = () => {
   };
 
   const filteredTasks = (filter === "all" ? tasks : tasks.filter(task => task.platform === filter))
+    .filter((task) => {
+      const hay = `${task.title} ${task.description} ${task.task_link}`.toLowerCase();
+      return hay.includes(query.toLowerCase());
+    })
     .slice()
     .sort((a, b) => sort === "highest" ? (b.reward_points - a.reward_points) : String(b.created_at).localeCompare(String(a.created_at)));
 
@@ -1166,6 +1251,10 @@ const TasksPage = () => {
             <option value="newest">{t("sort.newest")}</option>
             <option value="highest">{t("sort.highest")}</option>
           </select>
+          <input value={query} onChange={(e) => setQuery(e.target.value)} className="input-kawaii ml-2" placeholder={t("search.tasks")} data-testid="task-search" />
+          <label className="ml-3 text-sm font-medium">
+            <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> {t("tasks.showHidden")}
+          </label>
         </div>
 
         {/* Tasks Grid */}
@@ -1209,6 +1298,16 @@ const TasksPage = () => {
                 }}
               >
                 {t("report.button")}
+              </button>
+              <button
+                type="button"
+                className="mt-2 ml-3 text-sm font-semibold hover:underline"
+                onClick={async () => {
+                  await axios.post(`${API}/tasks/${task.task_id}/hide`, { hidden: !task.hidden });
+                  loadTasks();
+                }}
+              >
+                {task.hidden ? t("tasks.unhide") : t("tasks.hide")}
               </button>
               </div>
             </motion.div>
@@ -1618,6 +1717,29 @@ const ProfilePage = () => {
     <AppShell>
       <main className="max-w-2xl mx-auto px-4 py-8" data-testid="profile-page">
         <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("profile.title")}</h1>
+        <div className="flex items-center gap-3 mb-4">
+          <Avatar user={user} size={64} />
+          <DisplayName user={user} name={user?.nickname} showRole />
+        </div>
+        <div className="flex flex-wrap gap-2 mb-4">
+          {(user?.achievements || []).map((badge) => (
+            <span key={badge} className="px-2 py-1 rounded-full bg-[hsl(var(--accent))] text-xs font-bold">{t(`badges.${badge}`)}</span>
+          ))}
+        </div>
+        <div className="flex gap-2 mb-6">
+          <input type="file" accept="image/*" data-testid="avatar-input" onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const data = new FormData();
+            data.append("avatar", file);
+            const res = await axios.post(`${API}/profile/avatar`, data);
+            setUser(res.data);
+          }} />
+          <button type="button" className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => {
+            const res = await axios.delete(`${API}/profile/avatar`);
+            setUser(res.data);
+          }}>{t("profile.removeAvatar")}</button>
+        </div>
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -1697,6 +1819,26 @@ const ProfilePage = () => {
             >
               {saving ? t("common.loading") : t("profile.save")}
             </button>
+          </form>
+          <form
+            className="mt-6 space-y-3"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await axios.post(`${API}/auth/change-password`, {
+                  current_password: e.target.current.value,
+                  new_password: e.target.next.value,
+                });
+                toast.success(t("common.success"));
+              } catch (error) {
+                toast.error(error.response?.data?.detail || t("common.error"));
+              }
+            }}
+          >
+            <h2 className="font-bold">{t("profile.changePassword")}</h2>
+            <input name="current" type="password" className="w-full input-kawaii" placeholder={t("profile.currentPassword")} required />
+            <input name="next" type="password" className="w-full input-kawaii" placeholder={t("profile.newPassword")} required minLength={6} />
+            <button type="submit" className="px-4 py-2 border-2 border-black rounded-xl font-bold">{t("profile.changePassword")}</button>
           </form>
         </motion.div>
       </main>
@@ -1938,6 +2080,7 @@ function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/terms" element={<TermsPage />} />
+      <Route path="/faq" element={<FaqPage />} />
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
       <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
       <Route path="/tasks/:taskId" element={<ProtectedRoute><TaskDetailPage /></ProtectedRoute>} />
@@ -1953,13 +2096,36 @@ function AppRouter() {
   );
 }
 
+function MaintenanceGate({ children }) {
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const [config, setConfig] = useState(null);
+  useEffect(() => {
+    axios.get(`${API}/public/config`).then((res) => setConfig(res.data)).catch(() => setConfig({}));
+  }, []);
+  const staff = user && (user.role === "owner" || user.role === "admin");
+  if (config?.maintenance_mode && !staff) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-4" data-testid="maintenance-screen">
+        <div className="card-kawaii p-8 bg-white max-w-md text-center">
+          <h1 className="text-2xl font-bold mb-3">{t("maintenance.title")}</h1>
+          <p>{config.maintenance_message || t("maintenance.default")}</p>
+        </div>
+      </div>
+    );
+  }
+  return children;
+}
+
 function App() {
   return (
     <div>
       <Toaster position="top-right" richColors toastOptions={{ style: { fontFamily: "Nunito, sans-serif" } }} />
       <BrowserRouter>
         <AuthProvider>
-          <AppRouter />
+          <MaintenanceGate>
+            <AppRouter />
+          </MaintenanceGate>
         </AuthProvider>
       </BrowserRouter>
     </div>

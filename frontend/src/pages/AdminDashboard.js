@@ -36,6 +36,9 @@ const AdminNav = () => {
         { to: "/admin/reports", icon: FileText, label: "Reports" },
         { to: "/admin/support", icon: Users, label: "Support" },
         { to: "/admin/transactions", icon: Coins, label: "Ledger" },
+        { to: "/admin/promos", icon: FileText, label: "Promos" },
+        { to: "/admin/blacklist", icon: FileText, label: "Blacklist" },
+        ...(user?.role === "owner" ? [{ to: "/admin/audit", icon: FileText, label: "Audit" }] : []),
       ]
     : [
         { to: "/admin/submissions", icon: Upload, label: t("admin.submissions") },
@@ -550,6 +553,8 @@ const AdminUsers = () => {
   const [pointsNote, setPointsNote] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [userQuery, setUserQuery] = useState("");
+  const [tempPassword, setTempPassword] = useState("");
 
   const fetchUsers = useCallback(() => {
     axios.get(`${API}/admin/users${duplicatesOnly ? "?duplicates_only=true" : ""}`)
@@ -677,6 +682,7 @@ const AdminUsers = () => {
           <input type="checkbox" checked={duplicatesOnly} onChange={(e) => setDuplicatesOnly(e.target.checked)} data-testid="duplicates-only" />
           {t("admin.duplicatesOnly")}
         </label>
+        <input value={userQuery} onChange={(e) => setUserQuery(e.target.value)} className="input-kawaii" placeholder="Search users" data-testid="admin-user-search" />
       </div>
 
       <div className="card-kawaii overflow-hidden bg-white">
@@ -694,7 +700,10 @@ const AdminUsers = () => {
               </tr>
             </thead>
             <tbody>
-              {users.map(user => (
+              {users.filter((user) => {
+                const hay = `${user.email} ${user.name} ${user.nickname} ${user.registration_ip || ""} ${user.last_ip || ""}`.toLowerCase();
+                return hay.includes(userQuery.toLowerCase());
+              }).map(user => (
                 <tr key={user.user_id} className={`border-b border-gray-200 ${user.is_blocked ? 'bg-red-50' : ''}`} data-testid={`admin-user-${user.user_id}`}>
                   <td className="px-4 py-3">
                     <div className="font-medium">{user.email}</div>
@@ -773,6 +782,21 @@ const AdminUsers = () => {
                       )}
                       {canManage(user) && (
                         <button
+                          onClick={async () => {
+                            try {
+                              const res = await axios.post(`${API}/admin/users/${user.user_id}/reset-password`);
+                              setTempPassword(res.data.temporary_password);
+                            } catch (error) {
+                              toast.error(error.response?.data?.detail || t("common.error"));
+                            }
+                          }}
+                          className="px-3 py-2 border-2 border-black rounded-lg text-sm font-semibold"
+                        >
+                          Reset password
+                        </button>
+                      )}
+                      {canManage(user) && (
+                        <button
                           onClick={() => handleDeleteUser(user.user_id)}
                           className="inline-flex items-center gap-2 px-3 py-2 bg-red-100 text-red-700 border-2 border-black rounded-lg font-semibold text-sm"
                         >
@@ -787,6 +811,16 @@ const AdminUsers = () => {
           </table>
         </div>
       </div>
+
+      {tempPassword && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="card-kawaii p-6 bg-white max-w-md w-full">
+            <p className="font-bold mb-2">Temporary password</p>
+            <p className="font-mono mb-4">{tempPassword}</p>
+            <button className="px-4 py-2 border-2 border-black rounded-xl" onClick={() => setTempPassword("")}>Close</button>
+          </div>
+        </div>
+      )}
 
       {/* Points Modal */}
       {showModal && selectedUser && (
@@ -936,8 +970,13 @@ const AdminBlikPayments = () => {
 
 const AdminSettings = () => {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const [blikPhone, setBlikPhone] = useState("");
   const [blikInstructions, setBlikInstructions] = useState("");
+  const [announcementEnabled, setAnnouncementEnabled] = useState(false);
+  const [announcementText, setAnnouncementText] = useState("");
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -945,6 +984,10 @@ const AdminSettings = () => {
       .then((res) => {
         setBlikPhone(res.data.blik_phone || "");
         setBlikInstructions(res.data.blik_instructions || "");
+        setAnnouncementEnabled(!!res.data.announcement_enabled);
+        setAnnouncementText(res.data.announcement_text || "");
+        setMaintenanceMode(!!res.data.maintenance_mode);
+        setMaintenanceMessage(res.data.maintenance_message || "");
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -956,7 +999,15 @@ const AdminSettings = () => {
       await axios.put(`${API}/admin/settings`, {
         blik_phone: blikPhone,
         blik_instructions: blikInstructions,
+        announcement_enabled: announcementEnabled,
+        announcement_text: announcementText,
       });
+      if (user?.role === "owner") {
+        await axios.put(`${API}/admin/maintenance`, {
+          maintenance_mode: maintenanceMode,
+          maintenance_message: maintenanceMessage,
+        });
+      }
       toast.success(t("common.success"));
     } catch (error) {
       toast.error(t("common.error"));
@@ -983,6 +1034,20 @@ const AdminSettings = () => {
           <label className="block text-sm font-medium mb-2">{t("admin.blikInstructions")}</label>
           <textarea value={blikInstructions} onChange={(e) => setBlikInstructions(e.target.value)} className="w-full input-kawaii min-h-[100px] py-3" />
         </div>
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={announcementEnabled} onChange={(e) => setAnnouncementEnabled(e.target.checked)} />
+          Announcement enabled
+        </label>
+        <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder="Announcement text" />
+        {user?.role === "owner" && (
+          <>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={maintenanceMode} onChange={(e) => setMaintenanceMode(e.target.checked)} />
+              Maintenance mode
+            </label>
+            <input value={maintenanceMessage} onChange={(e) => setMaintenanceMessage(e.target.value)} className="w-full input-kawaii" placeholder="Maintenance message" />
+          </>
+        )}
         <button type="submit" className="px-6 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold">
           {t("admin.saveSettings")}
         </button>
@@ -1159,6 +1224,84 @@ const AdminTransactions = () => {
   );
 };
 
+const AdminPromos = () => {
+  const [rows, setRows] = useState([]);
+  const [form, setForm] = useState({ code: "", reward_amount: "2", max_uses: "100", expires_at: "" });
+  const load = () => axios.get(`${API}/admin/promo-codes`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-promos">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Promo codes</h1>
+      <form className="card-kawaii p-4 bg-white mb-4 grid sm:grid-cols-2 gap-2" onSubmit={async (e) => {
+        e.preventDefault();
+        await axios.post(`${API}/admin/promo-codes`, {
+          code: form.code,
+          reward_amount: parseFloat(form.reward_amount),
+          max_uses: parseInt(form.max_uses, 10),
+          expires_at: form.expires_at || null,
+        });
+        load();
+      }}>
+        <input className="input-kawaii" placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input className="input-kawaii" placeholder="Reward" value={form.reward_amount} onChange={(e) => setForm({ ...form, reward_amount: e.target.value })} />
+        <input className="input-kawaii" placeholder="Max uses" value={form.max_uses} onChange={(e) => setForm({ ...form, max_uses: e.target.value })} />
+        <input className="input-kawaii" placeholder="Expiry ISO optional" value={form.expires_at} onChange={(e) => setForm({ ...form, expires_at: e.target.value })} />
+        <button className="px-4 py-2 border-2 border-black rounded-xl font-bold" type="submit">Create</button>
+      </form>
+      {rows.map((row) => (
+        <div key={row.code} className="card-kawaii p-3 bg-white mb-2 flex justify-between gap-2">
+          <span>{row.code} • +{row.reward_amount} zł • {row.uses}/{row.max_uses} • {row.active ? "active" : "off"}</span>
+          <div className="flex gap-2">
+            <button onClick={async () => { await axios.put(`${API}/admin/promo-codes/${row.code}`, { active: !row.active }); load(); }}>Toggle</button>
+            <button onClick={async () => { await axios.delete(`${API}/admin/promo-codes/${row.code}`); load(); }}>Delete</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminBlacklist = () => {
+  const [rows, setRows] = useState([]);
+  const [pattern, setPattern] = useState("");
+  const load = () => axios.get(`${API}/admin/blacklist`).then((res) => setRows(res.data)).catch(() => setRows([]));
+  useEffect(() => { load(); }, []);
+  return (
+    <div data-testid="admin-blacklist">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">URL blacklist</h1>
+      <form className="flex gap-2 mb-4" onSubmit={async (e) => { e.preventDefault(); await axios.post(`${API}/admin/blacklist`, { pattern }); setPattern(""); load(); }}>
+        <input className="input-kawaii flex-1" value={pattern} onChange={(e) => setPattern(e.target.value)} placeholder="domain or pattern" />
+        <button className="px-4 py-2 border-2 border-black rounded-xl" type="submit">Add</button>
+      </form>
+      {rows.map((row) => (
+        <div key={row.entry_id} className="card-kawaii p-3 bg-white mb-2 flex justify-between">
+          <span>{row.pattern}</span>
+          <button onClick={async () => { await axios.delete(`${API}/admin/blacklist/${row.entry_id}`); load(); }}>Remove</button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const AdminAudit = () => {
+  const [rows, setRows] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    axios.get(`${API}/admin/audit-logs`).then((res) => setRows(res.data)).catch(() => setError("Owner only"));
+  }, []);
+  return (
+    <div data-testid="admin-audit">
+      <h1 className="text-3xl font-bold font-[Fredoka] mb-6">Audit log</h1>
+      {error && <p>{error}</p>}
+      {rows.map((row) => (
+        <div key={row.audit_id} className="card-kawaii p-3 bg-white mb-2 text-sm">
+          {row.created_at} • {row.actor_email} • {row.action}
+        </div>
+      ))}
+    </div>
+  );
+};
+
 // Main Admin Dashboard Component
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -1178,6 +1321,9 @@ export default function AdminDashboard() {
           <Route path="reports" element={<AdminReports />} />
           <Route path="support" element={<AdminSupport />} />
           <Route path="transactions" element={<AdminTransactions />} />
+          <Route path="promos" element={<AdminPromos />} />
+          <Route path="blacklist" element={<AdminBlacklist />} />
+          <Route path="audit" element={<AdminAudit />} />
         </Routes>
       </main>
     </div>

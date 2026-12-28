@@ -15,6 +15,7 @@ from datetime import datetime, timezone, timedelta
 import bcrypt
 import certifi
 import aiofiles
+from wave3 import link_is_blacklisted, log_audit, register_wave3, seed_starter_promo
 from wave2 import (
     BLIK_TASK_FEE,
     PAYOUT_FEE,
@@ -305,6 +306,10 @@ class RoleUpdate(BaseModel):
 class SiteSettingsUpdate(BaseModel):
     blik_phone: Optional[str] = None
     blik_instructions: Optional[str] = None
+    announcement_enabled: Optional[bool] = None
+    announcement_text: Optional[str] = None
+    maintenance_mode: Optional[bool] = None
+    maintenance_message: Optional[str] = None
 
 
 # ===================== AUTH HELPERS =====================
@@ -589,6 +594,8 @@ async def get_me(request: Request):
     user = await get_current_user(request)
     user = await ensure_user_referral_code(user)
     user = await enrich_user_stats(db, user)
+    from wave3 import compute_achievements
+    user["achievements"] = await compute_achievements(db, user)
     return public_user(user)
 
 
@@ -631,8 +638,8 @@ async def update_profile(data: UserUpdate, request: Request):
 # ===================== TASK ENDPOINTS =====================
 
 @api_router.get("/tasks")
-async def get_tasks(request: Request):
-    await get_current_user(request)
+async def get_tasks(request: Request, include_hidden: bool = False):
+    user = await get_current_user(request)
     tasks = await db.tasks.find(
         {
             "is_active": True,
@@ -640,12 +647,16 @@ async def get_tasks(request: Request):
         },
         {"_id": 0},
     ).to_list(1000)
+    hidden = set(user.get("hidden_task_ids") or [])
     visible = []
     for task in tasks:
         quantity = int(task.get("quantity") or 0)
         approved = int(task.get("approved_count") or 0)
         if quantity and approved >= quantity:
             continue
+        if not include_hidden and task["task_id"] in hidden:
+            continue
+        task["hidden"] = task["task_id"] in hidden
         visible.append(task)
     return visible
 
@@ -852,6 +863,9 @@ async def admin_get_tasks(request: Request):
 async def admin_create_task(data: TaskCreate, request: Request):
     await get_admin_user(request)
 
+    blocked = await link_is_blacklisted(db, data.task_link)
+    if blocked:
+        raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
     if data.reward_points < 1:
         raise HTTPException(status_code=400, detail="Price per completion must be at least 1")
@@ -1056,6 +1070,8 @@ async def admin_review_submission(submission_id: str, data: SubmissionReview, re
             data.admin_note or "",
         )
 
+    actor = await get_current_user(request)
+    await log_audit(db, actor, f"submission_{data.status}", {"submission_id": submission_id})
     updated = await db.submissions.find_one({"submission_id": submission_id}, {"_id": 0})
     return updated
 
@@ -1137,6 +1153,8 @@ async def admin_update_withdrawal(withdrawal_id: str, data: WithdrawalUpdate, re
             f"{withdrawal.get('net_amount', withdrawal['amount'])} zł sent via BLIK",
         )
 
+    actor = await get_current_user(request)
+    await log_audit(db, actor, f"payout_{data.status}", {"withdrawal_id": withdrawal_id})
     updated = await db.withdrawals.find_one({"withdrawal_id": withdrawal_id}, {"_id": 0})
     return updated
 
@@ -1215,6 +1233,10 @@ async def get_site_settings() -> dict:
     return {
         "blik_phone": (stored or {}).get("blik_phone") or "",
         "blik_instructions": (stored or {}).get("blik_instructions") or "",
+        "announcement_enabled": bool((stored or {}).get("announcement_enabled")),
+        "announcement_text": (stored or {}).get("announcement_text") or "",
+        "maintenance_mode": bool((stored or {}).get("maintenance_mode")),
+        "maintenance_message": (stored or {}).get("maintenance_message") or "",
     }
 
 
@@ -1226,19 +1248,25 @@ async def public_settings(request: Request):
 
 @api_router.put("/admin/settings")
 async def update_settings(data: SiteSettingsUpdate, request: Request):
-    await get_admin_user(request)
+    actor = await get_admin_user(request)
     update = {k: v for k, v in data.model_dump().items() if v is not None}
+    if ("maintenance_mode" in update or "maintenance_message" in update) and user_role(actor) != "owner":
+        raise HTTPException(status_code=403, detail="Only the owner can change maintenance mode")
     await db.settings.update_one(
         {"key": "site"},
         {"$set": {"key": "site", **update}},
         upsert=True,
     )
+    await log_audit(db, actor, "settings_update", update)
     return await get_site_settings()
 
 
 @api_router.post("/my-tasks")
 async def create_user_task(data: UserTaskCreate, request: Request):
     user = await get_current_user(request)
+    blocked = await link_is_blacklisted(db, data.task_link)
+    if blocked:
+        raise HTTPException(status_code=400, detail="This task link is blacklisted / Ten link zadania jest zablokowany")
     platform, action_type = normalize_platform_action(data.platform, data.action_type)
     if data.quantity < 1:
         raise HTTPException(status_code=400, detail="Quantity must be at least 1")
@@ -1315,7 +1343,8 @@ async def admin_blik_payments(request: Request, status: Optional[str] = "pending
 
 @api_router.put("/admin/blik-payments/{task_id}/confirm")
 async def admin_confirm_blik_payment(task_id: str, request: Request):
-    await get_admin_user(request)
+    actor = await get_admin_user(request)
+    await log_audit(db, actor, "blik_confirm", {"task_id": task_id})
     task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -1335,7 +1364,8 @@ async def admin_confirm_blik_payment(task_id: str, request: Request):
 
 @api_router.put("/admin/blik-payments/{task_id}/reject")
 async def admin_reject_blik_payment(task_id: str, request: Request):
-    await get_admin_user(request)
+    actor = await get_admin_user(request)
+    await log_audit(db, actor, "blik_reject", {"task_id": task_id})
     task = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
@@ -1485,6 +1515,7 @@ async def admin_block_user(user_id: str, request: Request):
     if new_status:
         await db.user_sessions.delete_many({"user_id": user_id})
 
+    await log_audit(db, actor, "user_block", {"user_id": user_id, "blocked": new_status})
     updated_user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return updated_user
 
@@ -1508,6 +1539,7 @@ async def admin_update_user_role(user_id: str, data: RoleUpdate, request: Reques
         raise HTTPException(status_code=403, detail="Admins cannot assign this role")
 
     await db.users.update_one({"user_id": user_id}, {"$set": {"role": new_role}})
+    await log_audit(db, actor, "user_role", {"user_id": user_id, "role": new_role})
     updated = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     return updated
 
@@ -1522,6 +1554,7 @@ async def admin_delete_user(user_id: str, request: Request):
     assert_can_manage_target(actor, target)
     await db.users.delete_one({"user_id": user_id})
     await db.user_sessions.delete_many({"user_id": user_id})
+    await log_audit(db, actor, "user_delete", {"user_id": user_id})
     return {"message": "User deleted"}
 
 
@@ -1643,6 +1676,10 @@ async def ensure_indexes() -> None:
     await db.transactions.create_index("user_id")
     await db.notifications.create_index("notification_id", unique=True)
     await db.notifications.create_index("user_id")
+    await db.promo_codes.create_index("code", unique=True)
+    await db.promo_redemptions.create_index([("code", 1), ("user_id", 1)], unique=True)
+    await db.blacklist.create_index("entry_id", unique=True)
+    await db.audit_logs.create_index("audit_id", unique=True)
     await db.support_tickets.create_index("ticket_id", unique=True)
     await db.link_reports.create_index("report_id", unique=True)
 
@@ -1713,6 +1750,22 @@ async def seed_data():
     return {"message": "Seed data created", "tasks_created": created}
 
 
+wave_ctx = {
+    "db": db,
+    "get_current_user": get_current_user,
+    "get_admin_user": get_admin_user,
+    "public_user": public_user,
+    "auth_payload": auth_payload,
+    "create_session": create_session,
+    "set_session_cookie": set_session_cookie,
+    "client_ip_from_request": client_ip_from_request,
+    "generate_referral_code": generate_referral_code,
+    "ensure_user_referral_code": ensure_user_referral_code,
+    "hash_password": hash_password,
+    "verify_password": verify_password,
+    "user_role": user_role,
+    "get_site_settings": get_site_settings,
+}
 register_wave2(api_router, {
     "db": db,
     "get_current_user": get_current_user,
@@ -1727,6 +1780,7 @@ register_wave2(api_router, {
     "hash_password": hash_password,
     "user_role": user_role,
 })
+register_wave3(api_router, wave_ctx)
 
 app.include_router(api_router)
 
@@ -1745,6 +1799,7 @@ async def startup_db():
         await client.admin.command("ping")
         await ensure_indexes()
         await ensure_admin_from_env()
+        await seed_starter_promo(db)
         async for user in db.users.find(
             {"$or": [{"referral_code": {"$exists": False}}, {"referral_code": None}, {"referral_code": ""}]},
             {"_id": 0, "user_id": 1, "referral_code": 1},
