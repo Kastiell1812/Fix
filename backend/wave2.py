@@ -473,6 +473,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
                 "referred_by": referred_by,
                 "referral_status": referral_status,
                 "accepted_terms": True,
+                "email_notifications": False,
                 "google_sub": info.get("sub"),
                 "created_at": iso_now(),
             }
@@ -713,6 +714,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
                     "nickname": nickname,
                     "password_hash": hash_password(uuid.uuid4().hex),
                     "referral_code": generate_referral_code(),
+                    "email_notifications": False,
                     "created_at": iso_now(),
                 })
                 created += 1

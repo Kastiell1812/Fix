@@ -949,3 +949,147 @@ def test_platform_visibility_and_social_links(client):
         "show_mascot": True,
         "show_hero_art": True,
     }, headers=owner_headers)
+
+
+def test_email_notifications_opt_in_notify_and_unsubscribe(client, monkeypatch):
+    from mailer import MEMORY_OUTBOX, make_unsubscribe_token, parse_unsubscribe_token
+
+    monkeypatch.setenv("MAIL_PROVIDER", "memory")
+    monkeypatch.setenv("MAIL_FROM_EMAIL", "noreply@task-pay.eu")
+    monkeypatch.setenv("MAIL_FROM_NAME", "TaskPay")
+    monkeypatch.setenv("SITE_URL", "https://task-pay.eu")
+    monkeypatch.setenv("UNSUBSCRIBE_SECRET", "test-unsub-secret")
+    monkeypatch.setenv("MAIL_DAILY_LIMIT", "300")
+    MEMORY_OUTBOX.clear()
+
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+
+    opted_res, opted_payload = register_user(client, "mailon")
+    opted = opted_res.json()
+    opted_headers = auth_header(opted["session_token"])
+    assert opted.get("email_notifications") is False
+
+    silent_res, _ = register_user(client, "mailoff")
+    silent_headers = auth_header(silent_res.json()["session_token"])
+
+    enabled = client.put("/api/auth/profile", json={"email_notifications": True}, headers=opted_headers)
+    assert enabled.status_code == 200
+    assert enabled.json()["email_notifications"] is True
+
+    still_off = client.get("/api/auth/me", headers=silent_headers)
+    assert still_off.json()["email_notifications"] is False
+
+    created = client.post("/api/admin/tasks", json={
+        "title": "Polub film TaskPay",
+        "description": "Like the video",
+        "platform": "youtube",
+        "action_type": "like",
+        "reward_points": 7,
+        "quantity": 3,
+        "task_link": "https://youtube.com/watch?v=taskpay",
+    }, headers=owner_headers)
+    assert created.status_code == 200
+    task_id = created.json()["task_id"]
+    assert created.json().get("notification") is None
+
+    missing_force = client.post(f"/api/admin/tasks/{task_id}/notify", json={}, headers=owner_headers)
+    assert missing_force.status_code == 200
+    result = missing_force.json()
+    assert result["sent"] == 1
+    assert result["failed"] == 0
+    assert len(MEMORY_OUTBOX) == 1
+    message = MEMORY_OUTBOX[0]
+    assert message["to_email"] == opted_payload["email"]
+    assert "Polub film TaskPay" in message["subject"]
+    assert "7 pkt" in message["html"]
+    assert "YouTube" in message["html"]
+    assert "https://task-pay.eu" in message["html"]
+    assert "/unsubscribe?token=" in message["html"]
+    assert "Wypisz się" in message["html"]
+    assert "https://task-pay.eu" in message["text"]
+
+    again = client.post(f"/api/admin/tasks/{task_id}/notify", json={}, headers=owner_headers)
+    assert again.status_code == 409
+
+    forced = client.post(f"/api/admin/tasks/{task_id}/notify", json={"force": True}, headers=owner_headers)
+    assert forced.status_code == 200
+    assert forced.json()["sent"] == 1
+
+    token = make_unsubscribe_token(opted["user_id"])
+    assert parse_unsubscribe_token(token) == opted["user_id"]
+    assert parse_unsubscribe_token("bad.token") is None
+
+    unsub = client.get("/api/email/unsubscribe", params={"token": token})
+    assert unsub.status_code == 200
+    assert unsub.json()["ok"] is True
+    me = client.get("/api/auth/me", headers=opted_headers)
+    assert me.json()["email_notifications"] is False
+
+    html_page = client.get(
+        "/api/email/unsubscribe",
+        params={"token": token},
+        headers={"Accept": "text/html"},
+    )
+    assert html_page.status_code == 200
+    assert "Powiadomienia" in html_page.text or "wyłączone" in html_page.text
+
+    bad = client.get("/api/email/unsubscribe", params={"token": "nope"})
+    assert bad.status_code == 400
+
+    user_forbidden = client.post(f"/api/admin/tasks/{task_id}/notify", json={}, headers=opted_headers)
+    assert user_forbidden.status_code == 403
+
+
+def test_email_notify_missing_key_and_daily_limit(client, monkeypatch):
+    from mailer import MEMORY_OUTBOX
+
+    owner = login_owner(client)
+    owner_headers = auth_header(owner["session_token"])
+    user_res, _ = register_user(client, "limitmail")
+    headers = auth_header(user_res.json()["session_token"])
+    client.put("/api/auth/profile", json={"email_notifications": True}, headers=headers)
+
+    created = client.post("/api/admin/tasks", json={
+        "title": "Limit task",
+        "description": "Watch",
+        "platform": "youtube",
+        "reward_points": 4,
+        "quantity": 2,
+        "task_link": "https://youtube.com/watch?v=limit",
+    }, headers=owner_headers)
+    task_id = created.json()["task_id"]
+
+    monkeypatch.setenv("MAIL_PROVIDER", "brevo")
+    monkeypatch.delenv("BREVO_API_KEY", raising=False)
+    monkeypatch.setenv("MAIL_FROM_EMAIL", "noreply@task-pay.eu")
+    missing = client.post(f"/api/admin/tasks/{task_id}/notify", json={}, headers=owner_headers)
+    assert missing.status_code == 503
+    assert "BREVO_API_KEY" in missing.json()["detail"]
+
+    monkeypatch.setenv("MAIL_PROVIDER", "memory")
+    monkeypatch.setenv("MAIL_FROM_EMAIL", "noreply@task-pay.eu")
+    monkeypatch.setenv("MAIL_DAILY_LIMIT", "1")
+    MEMORY_OUTBOX.clear()
+    from pymongo import MongoClient
+    MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]].email_daily_stats.delete_many({})
+
+    other_res, _ = register_user(client, "limitmail2")
+    other_headers = auth_header(other_res.json()["session_token"])
+    client.put("/api/auth/profile", json={"email_notifications": True}, headers=other_headers)
+
+    limited = client.post(f"/api/admin/tasks/{task_id}/notify", json={"force": True}, headers=owner_headers)
+    assert limited.status_code == 200
+    body = limited.json()
+    assert body["sent"] == 1
+    assert body["limit_hit"] is True
+    assert body["skipped"] >= 1
+
+    settings = client.put("/api/admin/settings", json={"auto_notify_new_tasks": True}, headers=owner_headers)
+    assert settings.status_code == 200
+    assert settings.json()["auto_notify_new_tasks"] is True
+    client.put("/api/admin/settings", json={"auto_notify_new_tasks": False}, headers=owner_headers)
+
+    status = client.get("/api/admin/mail/status", headers=owner_headers)
+    assert status.status_code == 200
+    assert "configured" in status.json()

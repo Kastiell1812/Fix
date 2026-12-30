@@ -8,7 +8,7 @@ import {
   Users, ListTodo, Upload, Wallet, LayoutDashboard,
   Plus, Edit, Trash2, Check, X, ChevronLeft,
   Youtube, Music2, Instagram, Send, MapPin, Sparkles,
-  FileText, Coins, Settings
+  FileText, Coins, Settings, Mail
 } from "lucide-react";
 import { useAuth } from "../auth";
 import { isManagerRole, canReviewSubmissions, PLATFORMS, PLATFORM_LABELS, PLATFORM_ACTIONS } from "../catalog";
@@ -178,6 +178,10 @@ const AdminTasks = () => {
     task_link: ""
   });
   const [enabledPlatforms, setEnabledPlatforms] = useState(PLATFORMS);
+  const [notifyTask, setNotifyTask] = useState(null);
+  const [notifyForce, setNotifyForce] = useState(false);
+  const [notifySending, setNotifySending] = useState(false);
+  const [notifyResult, setNotifyResult] = useState(null);
 
   useEffect(() => {
     fetchTasks();
@@ -209,10 +213,25 @@ const AdminTasks = () => {
       };
       if (editingTask) {
         await axios.put(`${API}/admin/tasks/${editingTask.task_id}`, payload);
+        toast.success(t("common.success"));
       } else {
-        await axios.post(`${API}/admin/tasks`, payload);
+        const created = await axios.post(`${API}/admin/tasks`, payload);
+        toast.success(t("common.success"));
+        setShowModal(false);
+        setEditingTask(null);
+        setFormData({ title: "", description: "", platform: "youtube", action_type: "like", reward_points: "5", quantity: "10", task_link: "" });
+        fetchTasks();
+        if (created.data?.notification) {
+          setNotifyTask(created.data);
+          setNotifyResult(created.data.notification);
+          setNotifyForce(false);
+        } else if (created.data?.task_id) {
+          setNotifyTask(created.data);
+          setNotifyResult(null);
+          setNotifyForce(false);
+        }
+        return;
       }
-      toast.success(t("common.success"));
       setShowModal(false);
       setEditingTask(null);
       setFormData({ title: "", description: "", platform: "youtube", action_type: "like", reward_points: "5", quantity: "10", task_link: "" });
@@ -231,6 +250,42 @@ const AdminTasks = () => {
       fetchTasks();
     } catch (error) {
       toast.error(t("common.error"));
+    }
+  };
+
+  const openNotifyDialog = (task) => {
+    setNotifyTask(task);
+    setNotifyResult(null);
+    setNotifyForce(Boolean(task.notified_at));
+  };
+
+  const sendTaskNotification = async () => {
+    if (!notifyTask?.task_id) return;
+    setNotifySending(true);
+    try {
+      const response = await axios.post(`${API}/admin/tasks/${notifyTask.task_id}/notify`, {
+        force: Boolean(notifyForce || notifyTask.notified_at),
+      });
+      setNotifyResult(response.data);
+      toast.success(t("admin.notifyResult", {
+        sent: response.data.sent ?? 0,
+        failed: response.data.failed ?? 0,
+      }));
+      fetchTasks();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      if (error.response?.status === 409) {
+        setNotifyForce(true);
+        toast.error(t("admin.notifyAlreadySent"));
+      } else if (typeof detail === "string" && detail) {
+        toast.error(detail);
+      } else if (detail?.message) {
+        toast.error(detail.message);
+      } else {
+        toast.error(t("common.error"));
+      }
+    } finally {
+      setNotifySending(false);
     }
   };
 
@@ -295,11 +350,22 @@ const AdminTasks = () => {
               <div className="flex-1 min-w-0">
                 <h3 className="font-bold">{task.title}</h3>
                 <p className="text-sm text-gray-500">{task.platform} • {task.reward_points} pkt</p>
+                {task.notified_at && (
+                  <p className="text-xs text-gray-500 mt-1">{t("admin.notifiedAt", { date: new Date(task.notified_at).toLocaleString() })}</p>
+                )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`px-3 py-1 rounded-full text-sm ${task.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
                   {task.is_active ? t("admin.active") : t("admin.inactive")}
                 </span>
+                <button
+                  onClick={() => openNotifyDialog(task)}
+                  className="flex items-center gap-1 px-3 py-2 border-2 border-black rounded-lg text-sm font-semibold hover:bg-gray-50"
+                  data-testid={`notify-task-${task.task_id}`}
+                >
+                  <Mail className="w-4 h-4" />
+                  {t("admin.notifyUsers")}
+                </button>
                 <button
                   onClick={() => openEditModal(task)}
                   className="p-2 hover:bg-gray-100 rounded-lg"
@@ -417,6 +483,51 @@ const AdminTasks = () => {
               </div>
             </form>
           </motion.div>
+        </div>
+      )}
+
+      {notifyTask && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" data-testid="notify-dialog">
+          <div className="card-kawaii p-6 bg-white w-full max-w-lg">
+            <h2 className="text-xl font-bold font-[Fredoka] mb-3">{t("admin.notifyUsers")}</h2>
+            <p className="text-sm text-gray-600 mb-3">{notifyTask.title}</p>
+            {notifyTask.notified_at && !notifyResult && (
+              <p className="text-sm text-amber-700 mb-3" data-testid="notify-already-sent">
+                {t("admin.notifyAlreadySentWarn", { date: new Date(notifyTask.notified_at).toLocaleString() })}
+              </p>
+            )}
+            {!notifyResult && (
+              <p className="text-sm mb-4">{t("admin.notifyConfirm")}</p>
+            )}
+            {notifyResult && (
+              <div className="text-sm space-y-1 mb-4" data-testid="notify-result">
+                {notifyResult.error && <p className="text-red-600">{notifyResult.error}</p>}
+                <p>{t("admin.notifyResult", { sent: notifyResult.sent ?? 0, failed: notifyResult.failed ?? 0 })}</p>
+                {notifyResult.skipped ? <p>{t("admin.notifySkipped", { count: notifyResult.skipped })}</p> : null}
+                {notifyResult.limit_hit ? <p className="text-amber-700">{t("admin.notifyLimitHit")}</p> : null}
+              </div>
+            )}
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => { setNotifyTask(null); setNotifyResult(null); setNotifyForce(false); }}
+                className="flex-1 py-3 bg-gray-100 rounded-xl font-bold"
+              >
+                {notifyResult ? t("common.close") : t("common.cancel")}
+              </button>
+              {!notifyResult && (
+                <button
+                  type="button"
+                  onClick={sendTaskNotification}
+                  disabled={notifySending}
+                  className="flex-1 py-3 bg-[hsl(var(--primary))] border-2 border-black rounded-xl font-bold btn-kawaii disabled:opacity-50"
+                  data-testid="notify-confirm-btn"
+                >
+                  {notifySending ? t("common.loading") : (notifyForce ? t("admin.notifyAgain") : t("admin.notifyUsers"))}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
@@ -1170,6 +1281,7 @@ const AdminSettings = () => {
   const [socialLinks, setSocialLinks] = useState([]);
   const [showSocialsFooter, setShowSocialsFooter] = useState(true);
   const [showSocialsProfile, setShowSocialsProfile] = useState(true);
+  const [autoNotifyNewTasks, setAutoNotifyNewTasks] = useState(false);
   const [newSocial, setNewSocial] = useState({ platform: "telegram", label: "", url: "" });
   const [loading, setLoading] = useState(true);
 
@@ -1188,6 +1300,7 @@ const AdminSettings = () => {
         setSocialLinks(res.data.social_links || []);
         setShowSocialsFooter(res.data.show_socials_in_footer !== false);
         setShowSocialsProfile(res.data.show_socials_in_profile_header !== false);
+        setAutoNotifyNewTasks(Boolean(res.data.auto_notify_new_tasks));
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -1211,6 +1324,7 @@ const AdminSettings = () => {
         social_links: socialLinks,
         show_socials_in_footer: showSocialsFooter,
         show_socials_in_profile_header: showSocialsProfile,
+        auto_notify_new_tasks: autoNotifyNewTasks,
       });
       if (user?.role === "owner") {
         await axios.put(`${API}/admin/maintenance`, {
@@ -1249,6 +1363,18 @@ const AdminSettings = () => {
           {t("admin.announcementEnabled")}
         </label>
         <textarea value={announcementText} onChange={(e) => setAnnouncementText(e.target.value)} className="w-full input-kawaii min-h-[80px] py-3" placeholder={t("admin.announcementText")} />
+        <label className="flex items-start gap-2" data-testid="auto-notify-toggle">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={autoNotifyNewTasks}
+            onChange={(e) => setAutoNotifyNewTasks(e.target.checked)}
+          />
+          <span>
+            <span className="font-medium">{t("admin.autoNotifyNewTasks")}</span>
+            <span className="block text-sm text-gray-500">{t("admin.autoNotifyNewTasksHint")}</span>
+          </span>
+        </label>
         <div className="border-t-2 border-black pt-4 space-y-3" data-testid="site-visibility">
           <h2 className="font-bold font-[Fredoka]">{t("visibility.title")}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
