@@ -218,7 +218,8 @@ const AdminTasks = () => {
       setFormData({ title: "", description: "", platform: "youtube", action_type: "like", reward_points: "5", quantity: "10", task_link: "" });
       fetchTasks();
     } catch (error) {
-      toast.error(t("common.error"));
+      const detail = error.response?.data?.detail;
+      toast.error(typeof detail === "string" && detail ? detail : t("common.error"));
     }
   };
 
@@ -359,7 +360,10 @@ const AdminTasks = () => {
                 <label className="block text-sm font-medium mb-2">{t("admin.platform")}</label>
                 <select
                   value={formData.platform}
-                  onChange={(e) => setFormData({ ...formData, platform: e.target.value })}
+                  onChange={(e) => {
+                    const platform = e.target.value;
+                    setFormData({ ...formData, platform, action_type: (PLATFORM_ACTIONS[platform] || ["like"])[0] });
+                  }}
                   className="w-full input-kawaii"
                   data-testid="task-platform-select"
                 >

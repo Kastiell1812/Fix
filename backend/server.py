@@ -607,7 +607,13 @@ def normalize_platform_action(platform: str, action_type: Optional[str]) -> tupl
     if not action_key:
         action_key = "review" if allowed == {"review"} else "like"
     if action_key not in allowed:
-        raise HTTPException(status_code=400, detail="Unsupported action for this service")
+        # Review-only services (Google Maps, ZnanyLekarz) have a single valid action.
+        # The admin task form has no action selector and keeps the default "like",
+        # so coerce instead of rejecting the task with 400.
+        if allowed == {"review"}:
+            action_key = "review"
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported action for this service")
     return platform_key, action_key
 
 
@@ -1052,6 +1058,16 @@ async def admin_update_task(task_id: str, data: TaskUpdate, request: Request):
     await get_admin_user(request)
 
     update_data = {k: v for k, v in data.model_dump().items() if v is not None}
+    if "platform" in update_data or "action_type" in update_data:
+        existing = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+        if not existing:
+            raise HTTPException(status_code=404, detail="Task not found")
+        platform, action_type = normalize_platform_action(
+            update_data.get("platform", existing.get("platform")),
+            update_data.get("action_type", existing.get("action_type")),
+        )
+        update_data["platform"] = platform
+        update_data["action_type"] = action_type
     if update_data:
         await db.tasks.update_one({"task_id": task_id}, {"$set": update_data})
 
