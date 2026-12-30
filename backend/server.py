@@ -17,6 +17,7 @@ import bcrypt
 import certifi
 import aiofiles
 from wave3 import link_is_blacklisted, log_audit, register_wave3, seed_starter_promo
+from mailer import maybe_auto_notify_task, register_mailer
 from wave2 import (
     BLIK_TASK_FEE,
     PAYOUT_FEE,
@@ -126,6 +127,8 @@ def public_user(user: dict) -> dict:
     cleaned.pop("password_hash", None)
     cleaned.pop("_id", None)
     cleaned.pop("session_token", None)
+    # Existing accounts have no stored consent, so notifications stay off until the user opts in.
+    cleaned["email_notifications"] = bool(cleaned.get("email_notifications"))
     return cleaned
 
 
@@ -196,6 +199,7 @@ class UserUpdate(BaseModel):
     nickname: Optional[str] = None
     payout_method: Optional[str] = None
     payout_details: Optional[str] = None
+    email_notifications: Optional[bool] = None
 
     @field_validator("name", "nickname")
     @classmethod
@@ -355,6 +359,7 @@ class SiteSettingsUpdate(BaseModel):
     social_links: Optional[list[dict]] = None
     show_socials_in_footer: Optional[bool] = None
     show_socials_in_profile_header: Optional[bool] = None
+    auto_notify_new_tasks: Optional[bool] = None
 
 
 # ===================== AUTH HELPERS =====================
@@ -700,6 +705,7 @@ async def register(data: UserCreate, response: Response, request: Request):
         "referred_by": referred_by,
         "referral_status": referral_status,
         "accepted_terms": True,
+        "email_notifications": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
@@ -1050,6 +1056,13 @@ async def admin_create_task(data: TaskCreate, request: Request):
     }
     await db.tasks.insert_one(task)
     task.pop("_id", None)
+    notification = await maybe_auto_notify_task(db, task, get_site_settings)
+    if notification is not None:
+        task["notification"] = notification
+        refreshed = await db.tasks.find_one({"task_id": task_id}, {"_id": 0, "notified_at": 1, "last_notification": 1})
+        if refreshed:
+            task["notified_at"] = refreshed.get("notified_at")
+            task["last_notification"] = refreshed.get("last_notification")
     return task
 
 
@@ -1420,6 +1433,7 @@ async def get_site_settings() -> dict:
         "social_links": normalize_social_links(None if stored is None or "social_links" not in stored else stored.get("social_links")),
         "show_socials_in_footer": True if stored is None or stored.get("show_socials_in_footer") is None else bool(stored.get("show_socials_in_footer")),
         "show_socials_in_profile_header": True if stored is None or stored.get("show_socials_in_profile_header") is None else bool(stored.get("show_socials_in_profile_header")),
+        "auto_notify_new_tasks": bool((stored or {}).get("auto_notify_new_tasks")),
     }
 
 
@@ -1537,6 +1551,10 @@ async def create_user_task(data: UserTaskCreate, request: Request):
 
     await db.tasks.insert_one(task)
     task.pop("_id", None)
+    if task.get("status") == "active":
+        notification = await maybe_auto_notify_task(db, task, get_site_settings)
+        if notification is not None:
+            task["notification"] = notification
     settings = await get_site_settings()
     task["blik_phone"] = settings.get("blik_phone") or ""
     task["blik_instructions"] = settings.get("blik_instructions") or ""
@@ -1571,6 +1589,13 @@ async def admin_confirm_blik_payment(task_id: str, request: Request):
         }},
     )
     updated = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+    notification = await maybe_auto_notify_task(db, updated, get_site_settings)
+    if notification is not None and updated is not None:
+        updated["notification"] = notification
+        refreshed = await db.tasks.find_one({"task_id": task_id}, {"_id": 0})
+        if refreshed:
+            refreshed["notification"] = notification
+            return refreshed
     return updated
 
 
@@ -1949,6 +1974,8 @@ async def ensure_indexes() -> None:
     await db.audit_logs.create_index("audit_id", unique=True)
     await db.support_tickets.create_index("ticket_id", unique=True)
     await db.link_reports.create_index("report_id", unique=True)
+    await db.email_daily_stats.create_index("date", unique=True)
+    await db.users.create_index("email_notifications")
 
 
 async def ensure_admin_from_env() -> None:
@@ -1985,6 +2012,7 @@ async def ensure_admin_from_env() -> None:
         "payout_details": None,
         "role": "owner",
         "is_blocked": False,
+        "email_notifications": False,
         "referral_code": generate_referral_code(),
         "created_at": datetime.now(timezone.utc).isoformat(),
     })
@@ -2048,6 +2076,11 @@ register_wave2(api_router, {
     "user_role": user_role,
 })
 register_wave3(api_router, wave_ctx)
+register_mailer(api_router, {
+    "db": db,
+    "get_admin_user": get_admin_user,
+    "log_audit": log_audit,
+})
 
 app.include_router(api_router)
 

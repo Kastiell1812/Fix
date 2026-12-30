@@ -30,6 +30,7 @@ import ThemeToggle from "./components/ThemeToggle";
 import LanguageSelector from "./components/LanguageSelector";
 import Avatar from "./components/Avatar";
 import FaqPage from "./pages/FaqPage";
+import UnsubscribePage from "./pages/UnsubscribePage";
 import AnimeMascot from "./components/AnimeMascot";
 import { apiErrorMessage } from "./apiError";
 import { emitCoinDrop } from "./coinDrop";
@@ -1674,7 +1675,8 @@ const ProfilePage = () => {
     name: user?.name || "",
     nickname: user?.nickname || "",
     payout_method: user?.payout_method || "",
-    payout_details: user?.payout_details || ""
+    payout_details: user?.payout_details || "",
+    email_notifications: Boolean(user?.email_notifications),
   });
   const [saving, setSaving] = useState(false);
 
@@ -1684,7 +1686,8 @@ const ProfilePage = () => {
         name: user.name || "",
         nickname: user.nickname || "",
         payout_method: user.payout_method || "",
-        payout_details: user.payout_details || ""
+        payout_details: user.payout_details || "",
+        email_notifications: Boolean(user.email_notifications),
       });
     }
   }, [user]);
@@ -1698,6 +1701,7 @@ const ProfilePage = () => {
         name: (formData.name || "").trim(),
         nickname: (formData.nickname || "").trim(),
         payout_details: (formData.payout_details || "").trim(),
+        email_notifications: Boolean(formData.email_notifications),
       };
       if (payload.payout_details) {
         payload.payout_method = "blik";
@@ -1851,6 +1855,20 @@ const ProfilePage = () => {
                 </div>
               </div>
             )}
+
+            <div className="border-t-2 border-gray-200 pt-6">
+              <h2 className="text-lg font-bold font-[Fredoka] mb-2">{t("profile.emailNotifications")}</h2>
+              <label className="flex items-start gap-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={Boolean(formData.email_notifications)}
+                  onChange={(e) => setFormData({ ...formData, email_notifications: e.target.checked })}
+                  data-testid="profile-email-notifications"
+                />
+                <span>{t("profile.emailNotificationsHint")}</span>
+              </label>
+            </div>
 
             <div className="border-t-2 border-gray-200 pt-6">
               <h2 className="text-lg font-bold font-[Fredoka] mb-4">{t("profile.payoutMethod")}</h2>
@@ -2154,6 +2172,7 @@ function AppRouter() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/faq" element={<FaqPage />} />
+      <Route path="/unsubscribe" element={<UnsubscribePage />} />
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
       <Route path="/tasks" element={<ProtectedRoute><TasksPage /></ProtectedRoute>} />
       <Route path="/tasks/:taskId" element={<ProtectedRoute><TaskDetailPage /></ProtectedRoute>} />

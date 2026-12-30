@@ -140,6 +140,8 @@ const pl = {
     newPassword: "Nowe hasło",
     methods: { blik: "BLIK" },
     placeholders: { blik: "Numer telefonu do BLIK" },
+    emailNotifications: "Powiadomienia e-mail o nowych zadaniach",
+    emailNotificationsHint: "Chcę dostawać e-mail, gdy na TaskPay pojawi się nowe zadanie. Możesz wyłączyć to w każdej chwili.",
   },
   admin: {
     dashboard: "Panel administracyjny",
@@ -246,6 +248,17 @@ const pl = {
     auditTitle: "Dziennik audytu",
     ownerOnly: "Tylko właściciel",
     importResult: "Utworzono: {{created}}, zaktualizowano: {{updated}}, pominięto: {{skipped}}",
+    notifyUsers: "Powiadom użytkowników",
+    notifyConfirm: "Wysłać e-mail o tym zadaniu do użytkowników, którzy włączyli powiadomienia?",
+    notifyAlreadySent: "To zadanie było już zgłoszone użytkownikom.",
+    notifyAlreadySentWarn: "Użytkownicy zostali już powiadomieni {{date}}. Wyślij ponownie tylko jeśli to konieczne.",
+    notifyAgain: "Wyślij ponownie",
+    notifyResult: "Wysłano: {{sent}}, nieudane: {{failed}}",
+    notifySkipped: "Pominięto: {{count}}",
+    notifyLimitHit: "Osiągnięto dzienny limit e-maili. Część wiadomości nie została wysłana.",
+    notifiedAt: "Powiadomiono: {{date}}",
+    autoNotifyNewTasks: "Automatycznie powiadamiaj o nowych zadaniach",
+    autoNotifyNewTasksHint: "Domyślnie wyłączone. Po utworzeniu zadania e-mail pójdzie do osób, które włączyły powiadomienia.",
   },
   audit: {
     subtitle: "Historia działań właściciela i administratorów.",
@@ -428,6 +441,16 @@ const pl = {
     title: "Ta strona nie istnieje.",
     home: "Wróć na stronę główną",
   },
+  unsubscribe: {
+    loading: "Wypisywanie z powiadomień...",
+    okTitle: "Wypisano z powiadomień",
+    okBody: "Nie będziesz już dostawać e-maili o nowych zadaniach. Możesz włączyć je ponownie w profilu.",
+    alreadyTitle: "Powiadomienia są już wyłączone",
+    alreadyBody: "To konto nie dostaje e-maili o nowych zadaniach.",
+    invalidTitle: "Link jest nieprawidłowy",
+    invalidBody: "Ten link wypisu nie działa. Zaloguj się i wyłącz powiadomienia w profilu.",
+    home: "Wróć na TaskPay",
+  },
 };
 
 const en = {
@@ -569,6 +592,8 @@ const en = {
     newPassword: "New password",
     methods: { blik: "BLIK" },
     placeholders: { blik: "BLIK phone number" },
+    emailNotifications: "Email notifications about new tasks",
+    emailNotificationsHint: "I want an email when a new task appears on TaskPay. You can turn this off at any time.",
   },
   admin: {
     dashboard: "Admin dashboard",
@@ -675,6 +700,17 @@ const en = {
     auditTitle: "Audit log",
     ownerOnly: "Owner only",
     importResult: "Created: {{created}}, updated: {{updated}}, skipped: {{skipped}}",
+    notifyUsers: "Notify users",
+    notifyConfirm: "Send an email about this task to users who opted in to notifications?",
+    notifyAlreadySent: "Users were already notified about this task.",
+    notifyAlreadySentWarn: "Users were already notified on {{date}}. Send again only if you really need to.",
+    notifyAgain: "Send again",
+    notifyResult: "Sent: {{sent}}, failed: {{failed}}",
+    notifySkipped: "Skipped: {{count}}",
+    notifyLimitHit: "The daily email limit was reached. Some messages were not sent.",
+    notifiedAt: "Notified: {{date}}",
+    autoNotifyNewTasks: "Automatically notify users about new tasks",
+    autoNotifyNewTasksHint: "Off by default. After a task is created, opted-in users receive an email.",
   },
   audit: {
     subtitle: "History of owner and admin actions.",
@@ -857,6 +893,16 @@ const en = {
     title: "This page does not exist.",
     home: "Back to home",
   },
+  unsubscribe: {
+    loading: "Unsubscribing...",
+    okTitle: "You are unsubscribed",
+    okBody: "You will no longer receive emails about new tasks. You can turn them back on in your profile.",
+    alreadyTitle: "Notifications are already off",
+    alreadyBody: "This account is not receiving emails about new tasks.",
+    invalidTitle: "This link is invalid",
+    invalidBody: "This unsubscribe link does not work. Sign in and turn notifications off in your profile.",
+    home: "Back to TaskPay",
+  },
 };
 
 const ua = {
@@ -998,6 +1044,8 @@ const ua = {
     newPassword: "Новий пароль",
     methods: { blik: "BLIK" },
     placeholders: { blik: "Номер телефону для BLIK" },
+    emailNotifications: "Email-сповіщення про нові завдання",
+    emailNotificationsHint: "Хочу отримувати лист, коли на TaskPay з’явиться нове завдання. Це можна вимкнути будь-коли.",
   },
   admin: {
     dashboard: "Панель адміністратора",
@@ -1104,6 +1152,17 @@ const ua = {
     auditTitle: "Журнал аудиту",
     ownerOnly: "Лише власник",
     importResult: "Створено: {{created}}, оновлено: {{updated}}, пропущено: {{skipped}}",
+    notifyUsers: "Сповістити користувачів",
+    notifyConfirm: "Надіслати лист про це завдання користувачам, які увімкнули сповіщення?",
+    notifyAlreadySent: "Користувачів уже сповіщали про це завдання.",
+    notifyAlreadySentWarn: "Користувачів уже сповістили {{date}}. Надсилайте повторно лише за потреби.",
+    notifyAgain: "Надіслати ще раз",
+    notifyResult: "Надіслано: {{sent}}, невдалі: {{failed}}",
+    notifySkipped: "Пропущено: {{count}}",
+    notifyLimitHit: "Досягнуто денний ліміт листів. Частину повідомлень не надіслано.",
+    notifiedAt: "Сповіщено: {{date}}",
+    autoNotifyNewTasks: "Автоматично сповіщати про нові завдання",
+    autoNotifyNewTasksHint: "Типово вимкнено. Після створення завдання лист отримають користувачі зі згодою.",
   },
   audit: {
     subtitle: "Історія дій власника та адміністраторів.",
@@ -1285,6 +1344,16 @@ const ua = {
   notFound: {
     title: "Цієї сторінки не існує.",
     home: "Повернутися на головну",
+  },
+  unsubscribe: {
+    loading: "Відписуємо від сповіщень...",
+    okTitle: "Вас відписано від сповіщень",
+    okBody: "Ви більше не отримуватимете листи про нові завдання. Увімкнути їх знову можна в профілі.",
+    alreadyTitle: "Сповіщення вже вимкнено",
+    alreadyBody: "Цей обліковий запис не отримує листів про нові завдання.",
+    invalidTitle: "Посилання недійсне",
+    invalidBody: "Це посилання для відписки не працює. Увійдіть і вимкніть сповіщення в профілі.",
+    home: "Повернутися на TaskPay",
   },
 };
 

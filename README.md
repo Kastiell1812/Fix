@@ -95,9 +95,43 @@ yarn build
 
 See `backend/.env.example` and `frontend/.env.example`. Never commit real `.env` files or Atlas passwords.
 
+## Email notifications for new tasks
+
+Registered users can opt in from **Profile → Powiadomienia e-mail o nowych zadaniach**. Existing accounts stay opted **out** until they turn the toggle on, because the site never collected this consent before. New accounts are also opted out by default.
+
+Admins can send a Polish email about a task with **Powiadom użytkowników**. The optional setting **Automatycznie powiadamiaj o nowych zadaniach** is off by default. Every message includes a one-click unsubscribe link that works without logging in.
+
+The backend sends mail through [Brevo](https://www.brevo.com/) (free plan: about 300 emails per day). The provider is isolated in `backend/mailer.py`, so it can be swapped later.
+
+### Brevo and Render setup
+
+1. Create a free account at [https://www.brevo.com](https://www.brevo.com).
+2. Verify a sender address (Brevo → Senders). Use an address you control, for example `noreply@task-pay.eu`.
+3. Create an API key: [https://app.brevo.com/settings/keys/api](https://app.brevo.com/settings/keys/api). Copy the key once; Brevo will not show it again.
+4. In Render, open the `taskpay-api` service → **Environment** and set:
+
+```
+MAIL_PROVIDER=brevo
+BREVO_API_KEY=your-brevo-api-key
+MAIL_FROM_EMAIL=noreply@task-pay.eu
+MAIL_FROM_NAME=TaskPay
+MAIL_DAILY_LIMIT=300
+SITE_URL=https://task-pay.eu
+PUBLIC_API_URL=https://taskpay-api-c351.onrender.com
+UNSUBSCRIBE_SECRET=choose-a-long-random-string
+```
+
+5. Redeploy the backend after saving the variables.
+6. Rebuild and re-upload the frontend so the profile toggle, admin button, and `/unsubscribe` page are live.
+
+If `BREVO_API_KEY` or `MAIL_FROM_EMAIL` is missing, creating tasks still works. The notify button returns a clear admin error instead of crashing the API.
+
+`MAIL_DAILY_LIMIT` should stay at or below the Brevo plan limit. The backend sends in batches, stops when the daily limit is hit, and reports how many messages were sent, failed, or skipped.
+
 ## What you still need to fill in
 
 - MongoDB Atlas `MONGO_URL` and `DB_NAME`
 - Render service URL, then rebuild the frontend with that URL
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 - Confirm `CORS_ORIGINS=https://task-pay.eu,https://www.task-pay.eu`
+- Brevo `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, and `MAIL_FROM_NAME` if you want task emails
