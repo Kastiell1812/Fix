@@ -95,6 +95,8 @@ class FakeTelegramResponse:
 
 def test_missing_token_logs_once_and_skips(monkeypatch, caplog):
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_KEY", raising=False)
     wave2._telegram_missing_token_logged = False
     caplog.set_level(logging.WARNING)
 
@@ -108,6 +110,8 @@ def test_missing_token_logs_once_and_skips(monkeypatch, caplog):
 def test_send_admin_telegram_uses_html_send_message_only(monkeypatch):
     token = "test-bot-token-do-not-log"
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.delenv("TELEGRAM_RELAY_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_KEY", raising=False)
     monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
     captured = {}
 
@@ -134,6 +138,8 @@ def test_send_admin_telegram_uses_html_send_message_only(monkeypatch):
 def test_send_admin_telegram_failure_is_swallowed(monkeypatch, caplog):
     token = "super-secret-telegram-token"
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.delenv("TELEGRAM_RELAY_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_KEY", raising=False)
     monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "111")
     caplog.set_level(logging.WARNING)
 
@@ -299,7 +305,117 @@ def test_duplicate_ip_and_broken_link_alerts_have_no_urls(captured_alerts):
 
 def test_telegram_failure_does_not_break_register(client, monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token-that-must-not-break-api")
+    monkeypatch.delenv("TELEGRAM_RELAY_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_KEY", raising=False)
     with patch("wave2.urllib.request.urlopen", side_effect=TimeoutError("telegram down")):
         response, payload = register_user(client, "ok")
+    assert response.status_code == 200
+    assert response.json()["email"] == payload["email"]
+
+
+def _header_value(request, name: str) -> str:
+    value = request.get_header(name)
+    if value is not None:
+        return value
+    lowered = name.lower()
+    for key, header in request.header_items():
+        if key.lower() == lowered:
+            return header
+    return ""
+
+
+def test_relay_mode_posts_json_with_relay_key(monkeypatch):
+    relay_url = "https://relay.example.test/telegram"
+    relay_key = "relay-secret-key-do-not-log"
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", relay_url)
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", relay_key)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_ADMIN_CHAT_ID", raising=False)
+    captured = {}
+
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["timeout"] = timeout
+        captured["method"] = request.get_method()
+        captured["payload"] = json.loads(request.data.decode())
+        captured["relay_key"] = _header_value(request, "X-Relay-Key")
+        captured["content_type"] = _header_value(request, "Content-Type")
+        return FakeTelegramResponse()
+
+    with patch("wave2.urllib.request.urlopen", side_effect=fake_urlopen):
+        asyncio.run(wave2.send_admin_telegram("<b>Новий користувач</b>"))
+
+    assert captured["url"] == relay_url
+    assert captured["method"] == "POST"
+    assert captured["timeout"] == wave2.TELEGRAM_SEND_TIMEOUT_SECONDS
+    assert captured["content_type"] == "application/json"
+    assert captured["relay_key"] == relay_key
+    assert captured["payload"] == {
+        "text": "<b>Новий користувач</b>",
+        "parse_mode": "HTML",
+        "chat_id": "8730244443",
+    }
+
+
+def test_relay_mode_uses_custom_admin_chat_id(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", "https://relay.example.test/telegram")
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", "relay-key")
+    monkeypatch.setenv("TELEGRAM_ADMIN_CHAT_ID", "111")
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    captured = {}
+
+    def fake_urlopen(request, timeout=None):
+        captured["payload"] = json.loads(request.data.decode())
+        return FakeTelegramResponse()
+
+    with patch("wave2.urllib.request.urlopen", side_effect=fake_urlopen):
+        asyncio.run(wave2.send_admin_telegram("alert"))
+
+    assert captured["payload"]["chat_id"] == "111"
+
+
+def test_relay_mode_takes_priority_over_bot_token(monkeypatch):
+    token = "direct-bot-token-must-not-be-used"
+    relay_url = "https://relay.example.test/priority"
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", relay_url)
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", "priority-relay-key")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    captured = {}
+
+    def fake_urlopen(request, timeout=None):
+        captured["url"] = request.full_url
+        captured["payload"] = json.loads(request.data.decode())
+        return FakeTelegramResponse()
+
+    with patch("wave2.urllib.request.urlopen", side_effect=fake_urlopen):
+        asyncio.run(wave2.send_admin_telegram("priority"))
+
+    assert captured["url"] == relay_url
+    assert "api.telegram.org" not in captured["url"]
+    assert token not in captured["url"]
+    assert captured["payload"]["text"] == "priority"
+
+
+def test_relay_mode_failure_is_swallowed_and_key_is_not_logged(monkeypatch, caplog):
+    relay_key = "super-secret-relay-key"
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", "https://relay.example.test/telegram")
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", relay_key)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    caplog.set_level(logging.WARNING)
+
+    with patch("wave2.urllib.request.urlopen", side_effect=TimeoutError("relay down")):
+        asyncio.run(wave2.send_admin_telegram("alert"))
+
+    joined = " ".join(record.getMessage() for record in caplog.records)
+    assert relay_key not in joined
+    assert "Failed to send Telegram admin notification" in joined
+
+
+def test_relay_failure_does_not_break_register(client, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", "https://relay.example.test/telegram")
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", "relay-key-that-must-not-break-api")
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    with patch("wave2.urllib.request.urlopen", side_effect=TimeoutError("relay down")):
+        response, payload = register_user(client, "relay")
     assert response.status_code == 200
     assert response.json()["email"] == payload["email"]
