@@ -85,6 +85,7 @@ def compute_level(approved_tasks: int) -> str:
 
 DEFAULT_TELEGRAM_ADMIN_CHAT_ID = "8730244443"
 TELEGRAM_SEND_TIMEOUT_SECONDS = 4
+TELEGRAM_USER_AGENT = "TaskPay-Backend/1.0"
 _telegram_missing_token_logged = False
 _telegram_background_tasks: set[asyncio.Task] = set()
 
@@ -260,6 +261,7 @@ async def send_admin_telegram(message: str) -> None:
                 headers={
                     "Content-Type": "application/json",
                     "X-Relay-Key": relay_key,
+                    "User-Agent": TELEGRAM_USER_AGENT,
                 },
                 method="POST",
             )
@@ -273,7 +275,10 @@ async def send_admin_telegram(message: str) -> None:
             request = urllib.request.Request(
                 f"https://api.telegram.org/bot{token}/sendMessage",
                 data=payload,
-                headers={"Content-Type": "application/json"},
+                headers={
+                    "Content-Type": "application/json",
+                    "User-Agent": TELEGRAM_USER_AGENT,
+                },
                 method="POST",
             )
         with urllib.request.urlopen(request, timeout=TELEGRAM_SEND_TIMEOUT_SECONDS) as response:
@@ -281,6 +286,8 @@ async def send_admin_telegram(message: str) -> None:
 
     try:
         await asyncio.to_thread(_send)
+    except urllib.error.HTTPError as exc:
+        logger.warning("Failed to send Telegram admin notification (HTTPError %s)", exc.code)
     except Exception as exc:
         logger.warning("Failed to send Telegram admin notification (%s)", type(exc).__name__)
 
