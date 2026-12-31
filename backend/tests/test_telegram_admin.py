@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import os
+import urllib.error
 import uuid
 from unittest.mock import patch
 
@@ -119,6 +120,7 @@ def test_send_admin_telegram_uses_html_send_message_only(monkeypatch):
         captured["url"] = request.full_url
         captured["timeout"] = timeout
         captured["payload"] = json.loads(request.data.decode())
+        captured["user_agent"] = _header_value(request, "User-Agent")
         return FakeTelegramResponse()
 
     with patch("wave2.urllib.request.urlopen", side_effect=fake_urlopen):
@@ -128,6 +130,7 @@ def test_send_admin_telegram_uses_html_send_message_only(monkeypatch):
     assert "getUpdates" not in captured["url"]
     assert "setWebhook" not in captured["url"]
     assert captured["timeout"] == wave2.TELEGRAM_SEND_TIMEOUT_SECONDS
+    assert captured["user_agent"] == "TaskPay-Backend/1.0"
     assert captured["payload"]["chat_id"] == "8730244443"
     assert captured["payload"]["parse_mode"] == "HTML"
     assert captured["payload"]["text"] == "<b>Новий користувач</b>"
@@ -149,6 +152,30 @@ def test_send_admin_telegram_failure_is_swallowed(monkeypatch, caplog):
     joined = " ".join(record.getMessage() for record in caplog.records)
     assert token not in joined
     assert "Failed to send Telegram admin notification" in joined
+
+
+def test_http_error_logs_status_without_body_or_secrets(monkeypatch, caplog):
+    token = "super-secret-telegram-token"
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    monkeypatch.delenv("TELEGRAM_RELAY_URL", raising=False)
+    monkeypatch.delenv("TELEGRAM_RELAY_KEY", raising=False)
+    caplog.set_level(logging.WARNING)
+    error = urllib.error.HTTPError(
+        "https://api.telegram.org/botTOKEN/sendMessage",
+        403,
+        "Forbidden",
+        hdrs=None,
+        fp=io.BytesIO(b"error code: 1010 blocked-body"),
+    )
+
+    with patch("wave2.urllib.request.urlopen", side_effect=error):
+        asyncio.run(wave2.send_admin_telegram("alert"))
+
+    joined = " ".join(record.getMessage() for record in caplog.records)
+    assert "Failed to send Telegram admin notification (HTTPError 403)" in joined
+    assert token not in joined
+    assert "1010" not in joined
+    assert "blocked-body" not in joined
 
 
 def test_html_escaping_in_new_user_alert(captured_alerts):
@@ -340,6 +367,7 @@ def test_relay_mode_posts_json_with_relay_key(monkeypatch):
         captured["payload"] = json.loads(request.data.decode())
         captured["relay_key"] = _header_value(request, "X-Relay-Key")
         captured["content_type"] = _header_value(request, "Content-Type")
+        captured["user_agent"] = _header_value(request, "User-Agent")
         return FakeTelegramResponse()
 
     with patch("wave2.urllib.request.urlopen", side_effect=fake_urlopen):
@@ -350,6 +378,7 @@ def test_relay_mode_posts_json_with_relay_key(monkeypatch):
     assert captured["timeout"] == wave2.TELEGRAM_SEND_TIMEOUT_SECONDS
     assert captured["content_type"] == "application/json"
     assert captured["relay_key"] == relay_key
+    assert captured["user_agent"] == "TaskPay-Backend/1.0"
     assert captured["payload"] == {
         "text": "<b>Новий користувач</b>",
         "parse_mode": "HTML",
@@ -409,6 +438,30 @@ def test_relay_mode_failure_is_swallowed_and_key_is_not_logged(monkeypatch, capl
     joined = " ".join(record.getMessage() for record in caplog.records)
     assert relay_key not in joined
     assert "Failed to send Telegram admin notification" in joined
+
+
+def test_relay_http_error_logs_status_without_key_or_body(monkeypatch, caplog):
+    relay_key = "super-secret-relay-key"
+    monkeypatch.setenv("TELEGRAM_RELAY_URL", "https://relay.example.test/telegram")
+    monkeypatch.setenv("TELEGRAM_RELAY_KEY", relay_key)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    caplog.set_level(logging.WARNING)
+    error = urllib.error.HTTPError(
+        "https://relay.example.test/telegram",
+        403,
+        "Forbidden",
+        hdrs=None,
+        fp=io.BytesIO(b"error code: 1010 blocked-body"),
+    )
+
+    with patch("wave2.urllib.request.urlopen", side_effect=error):
+        asyncio.run(wave2.send_admin_telegram("alert"))
+
+    joined = " ".join(record.getMessage() for record in caplog.records)
+    assert "Failed to send Telegram admin notification (HTTPError 403)" in joined
+    assert relay_key not in joined
+    assert "1010" not in joined
+    assert "blocked-body" not in joined
 
 
 def test_relay_failure_does_not_break_register(client, monkeypatch):
