@@ -4,8 +4,6 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import pytest
-from fastapi.testclient import TestClient
 from unittest.mock import patch
 
 os.environ.setdefault("MONGO_URL", "mongodb://localhost:27017")
@@ -17,13 +15,7 @@ os.environ.setdefault("ALLOW_SEED", "true")
 os.environ.setdefault("ADMIN_EMAIL", "admin@task-pay.eu")
 os.environ.setdefault("ADMIN_PASSWORD", "admin-test-pass")
 
-from server import app, db  # noqa: E402
-
-
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
+from server import db  # noqa: E402
 
 
 def auth_header(token: str) -> dict:
