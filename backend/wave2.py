@@ -6,6 +6,7 @@ import html
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.request
 import uuid
@@ -92,8 +93,21 @@ def telegram_admin_chat_id() -> str:
     return (os.environ.get("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or DEFAULT_TELEGRAM_ADMIN_CHAT_ID
 
 
+URL_PATTERN = re.compile(r"(?:https?://|www\.)[^\s<>]+", re.IGNORECASE)
+
+
+def strip_urls(value) -> str:
+    text = "" if value is None else str(value)
+    text = URL_PATTERN.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def escape_html(value) -> str:
     return html.escape("" if value is None else str(value), quote=False)
+
+
+def clean_detail(value, fallback: str = "—") -> str:
+    return escape_html(strip_urls(value) or fallback)
 
 
 def format_zl(amount) -> str:
@@ -103,38 +117,25 @@ def format_zl(amount) -> str:
         return "— zł"
 
 
-def admin_page_url(path: str) -> str:
-    base = (os.environ.get("SITE_URL") or "https://task-pay.eu").rstrip("/")
-    if not path.startswith("/"):
-        path = f"/{path}"
-    return f"{base}{path}"
-
-
-def admin_page_link(path: str, label: str) -> str:
-    return f'<a href="{html.escape(admin_page_url(path), quote=True)}">{escape_html(label)}</a>'
-
-
 def user_identity(user: Optional[dict] = None, nickname=None, email=None) -> str:
     source = user or {}
     nick = nickname if nickname is not None else source.get("nickname") or source.get("user_nickname") or "—"
     mail = email if email is not None else source.get("email") or source.get("user_email") or "—"
-    return f"{escape_html(nick)} ({escape_html(mail)})"
+    return f"{clean_detail(nick)} ({clean_detail(mail)})"
 
 
-def build_admin_message(title: str, lines: list[str], path: str, link_label: str) -> str:
+def build_admin_message(title: str, lines: list[str]) -> str:
     body = "\n".join(line for line in lines if line)
-    return f"<b>{escape_html(title)}</b>\n{body}\n{admin_page_link(path, link_label)}"
+    return f"<b>{escape_html(title)}</b>\n{body}"
 
 
 def notify_new_user(user: dict) -> None:
     notify_admin(build_admin_message(
         "Новий користувач",
         [
-            f"Нік: {escape_html(user.get('nickname') or '—')}",
-            f"Email: {escape_html(user.get('email') or '—')}",
+            f"Нік: {clean_detail(user.get('nickname'))}",
+            f"Email: {clean_detail(user.get('email'))}",
         ],
-        "/admin/users",
-        "Відкрити користувачів",
     ))
 
 
@@ -143,11 +144,9 @@ def notify_new_submission(user: dict, task: dict, submission: dict) -> None:
         "Нове виконання завдання",
         [
             f"Користувач: {user_identity(user)}",
-            f"Завдання: {escape_html(submission.get('task_title') or task.get('title') or '—')}",
-            f"Платформа: {escape_html(submission.get('platform') or task.get('platform') or '—')}",
+            f"Завдання: {clean_detail(submission.get('task_title') or task.get('title'))}",
+            f"Платформа: {clean_detail(submission.get('platform') or task.get('platform'))}",
         ],
-        "/admin/submissions",
-        "Перевірити виконання",
     ))
 
 
@@ -158,10 +157,8 @@ def notify_new_withdrawal(user: dict, withdrawal: dict) -> None:
             f"Користувач: {user_identity(user)}",
             f"Сума: {format_zl(withdrawal.get('amount'))}",
             f"До виплати: {format_zl(withdrawal.get('net_amount'))}",
-            f"BLIK: {escape_html(withdrawal.get('payout_details') or user.get('payout_details') or '—')}",
+            f"BLIK: {clean_detail(withdrawal.get('payout_details') or user.get('payout_details'))}",
         ],
-        "/admin/withdrawals",
-        "Відкрити виплати",
     ))
 
 
@@ -169,21 +166,18 @@ def notify_new_user_task(user: dict, task: dict) -> None:
     payment_method = (task.get("payment_method") or "").strip().lower()
     payment_label = "BLIK" if payment_method == "blik" else "бали"
     amount = task.get("total_payable") if payment_method == "blik" else task.get("budget") or task.get("total_cost")
-    path = "/admin/blik-payments" if task.get("status") == "pending_payment" else "/admin/tasks"
     lines = [
         f"Автор: {user_identity(user)}",
-        f"Назва: {escape_html(task.get('title') or '—')}",
-        f"Платформа: {escape_html(task.get('platform') or '—')}",
-        f"Оплата: {escape_html(payment_label)}",
+        f"Назва: {clean_detail(task.get('title'))}",
+        f"Платформа: {clean_detail(task.get('platform'))}",
+        f"Оплата: {clean_detail(payment_label)}",
         f"Сума: {format_zl(amount)}",
     ]
     if task.get("payment_comment"):
-        lines.append(f"Коментар BLIK: {escape_html(task.get('payment_comment'))}")
+        lines.append(f"Коментар BLIK: {clean_detail(task.get('payment_comment'))}")
     notify_admin(build_admin_message(
         "Нове завдання від користувача",
         lines,
-        path,
-        "Відкрити завдання",
     ))
 
 
@@ -195,11 +189,9 @@ def notify_new_support_ticket(user: dict, ticket: dict) -> None:
         "Питання в підтримці",
         [
             f"Користувач: {user_identity(user, nickname=ticket.get('user_nickname'), email=ticket.get('user_email'))}",
-            f"Тема: {escape_html(ticket.get('subject') or '—')}",
-            f"Повідомлення: {escape_html(preview or '—')}",
+            f"Тема: {clean_detail(ticket.get('subject'))}",
+            f"Повідомлення: {clean_detail(preview)}",
         ],
-        "/admin/support",
-        "Відкрити підтримку",
     ))
 
 
@@ -208,10 +200,8 @@ def notify_support_reply(user: dict, ticket: dict) -> None:
         "Нова відповідь у підтримці",
         [
             f"Користувач: {user_identity(user, email=ticket.get('user_email'))}",
-            f"Тема: {escape_html(ticket.get('subject') or '—')}",
+            f"Тема: {clean_detail(ticket.get('subject'))}",
         ],
-        "/admin/support",
-        "Відкрити підтримку",
     ))
 
 
@@ -219,12 +209,10 @@ def notify_duplicate_ip(user: dict, ip: str, event: str) -> None:
     notify_admin(build_admin_message(
         "Дублікат IP",
         [
-            f"Подія: {escape_html(event)}",
+            f"Подія: {clean_detail(event)}",
             f"Користувач: {user_identity(user)}",
-            f"IP: {escape_html(ip)}",
+            f"IP: {clean_detail(ip)}",
         ],
-        "/admin/users",
-        "Відкрити користувачів",
     ))
 
 
@@ -232,11 +220,9 @@ def notify_broken_link(task: dict, reason: str) -> None:
     notify_admin(build_admin_message(
         "Скарга на посилання завдання",
         [
-            f"Завдання: {escape_html(task.get('title') or '—')}",
-            f"Причина: {escape_html(reason)}",
+            f"Завдання: {clean_detail(task.get('title'))}",
+            f"Причина: {clean_detail(reason)}",
         ],
-        "/admin/reports",
-        "Відкрити скарги",
     ))
 
 

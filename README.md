@@ -147,6 +147,8 @@ TELEGRAM_ADMIN_CHAT_ID=8730244443
 
 `TELEGRAM_ADMIN_CHAT_ID` is optional and defaults to `8730244443`. If `TELEGRAM_BOT_TOKEN` is missing, the API keeps working and skips Telegram.
 
+Messages are short Ukrainian text with the event details only. They contain no links, URLs, or link previews.
+
 The same bot is used by other automations through a webhook. This backend only calls `sendMessage`. It never sets or deletes a webhook, never polls `getUpdates`, and never sends inline buttons.
 
 ## What you still need to fill in

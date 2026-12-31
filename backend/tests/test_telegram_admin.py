@@ -67,7 +67,19 @@ def screenshot_file():
 def find_alert(messages, title: str) -> str:
     matches = [item for item in messages if title in item]
     assert matches, f"Missing Telegram alert {title!r} in {messages!r}"
-    return matches[-1]
+    message = matches[-1]
+    assert_no_links(message)
+    return message
+
+
+def assert_no_links(message: str) -> None:
+    lowered = message.lower()
+    assert "http://" not in lowered
+    assert "https://" not in lowered
+    assert "www." not in lowered
+    assert "<a " not in lowered
+    assert "href=" not in lowered
+    assert "/admin/" not in message
 
 
 class FakeTelegramResponse:
@@ -115,6 +127,7 @@ def test_send_admin_telegram_uses_html_send_message_only(monkeypatch):
     assert captured["payload"]["chat_id"] == "8730244443"
     assert captured["payload"]["parse_mode"] == "HTML"
     assert captured["payload"]["text"] == "<b>Новий користувач</b>"
+    assert captured["payload"]["disable_web_page_preview"] is True
     assert "reply_markup" not in captured["payload"]
 
 
@@ -140,7 +153,6 @@ def test_html_escaping_in_new_user_alert(captured_alerts):
     message = find_alert(captured_alerts, "Новий користувач")
     assert "&lt;b&gt;hack&lt;/b&gt;" in message
     assert "a&amp;b@example.com" in message
-    assert "https://task-pay.eu/admin/users" in message
 
 
 def test_register_triggers_new_user_alert(client, captured_alerts):
@@ -148,7 +160,6 @@ def test_register_triggers_new_user_alert(client, captured_alerts):
     message = find_alert(captured_alerts, "Новий користувач")
     assert payload["nickname"] in message
     assert payload["email"] in message
-    assert "/admin/users" in message
     assert response.json()["email"] == payload["email"]
 
 
@@ -178,7 +189,6 @@ def test_submission_triggers_alert(client, captured_alerts):
     assert payload["nickname"] in message
     assert "Like the video" in message
     assert "youtube" in message
-    assert "/admin/submissions" in message
 
 
 def test_withdrawal_triggers_alert(client, captured_alerts):
@@ -200,7 +210,6 @@ def test_withdrawal_triggers_alert(client, captured_alerts):
     assert "20.00 zł" in message
     assert "19.00 zł" in message
     assert "501502503" in message
-    assert "/admin/withdrawals" in message
 
 
 def test_user_created_task_triggers_alert(client, captured_alerts):
@@ -225,7 +234,6 @@ def test_user_created_task_triggers_alert(client, captured_alerts):
     assert "Follow on Instagram" in message
     assert "instagram" in message
     assert "8.00 zł" in message
-    assert "/admin/tasks" in message
 
 
 def test_support_ticket_triggers_alert_and_can_be_marked_answered(client, captured_alerts):
@@ -239,7 +247,6 @@ def test_support_ticket_triggers_alert_and_can_be_marked_answered(client, captur
     message = find_alert(captured_alerts, "Питання в підтримці")
     assert payload["nickname"] in message
     assert "Питання щодо BLIK" in message
-    assert "/admin/support" in message
 
     owner = login_owner(client)
     owner_headers = auth_header(owner["session_token"])
@@ -254,6 +261,40 @@ def test_support_ticket_triggers_alert_and_can_be_marked_answered(client, captur
     )
     assert marked.status_code == 200
     assert marked.json()["status"] == "answered"
+
+
+def test_user_provided_urls_are_stripped_from_alerts(captured_alerts):
+    wave2.notify_new_support_ticket(
+        {"nickname": "ola", "email": "ola@example.com"},
+        {
+            "user_nickname": "ola",
+            "user_email": "ola@example.com",
+            "subject": "Help https://task-pay.eu/admin/support",
+            "messages": [{"text": "See www.example.com and https://evil.test/path"}],
+        },
+    )
+    message = find_alert(captured_alerts, "Питання в підтримці")
+    assert "Help" in message
+    assert "See" in message
+    assert "and" in message
+
+
+def test_duplicate_ip_and_broken_link_alerts_have_no_urls(captured_alerts):
+    wave2.notify_duplicate_ip(
+        {"nickname": "ola", "email": "ola@example.com"},
+        "203.0.113.10",
+        "registration",
+    )
+    wave2.notify_broken_link(
+        {"title": "Watch https://youtube.com/watch?v=dead"},
+        "Link returns 404 https://youtube.com/watch?v=dead",
+    )
+    ip_message = find_alert(captured_alerts, "Дублікат IP")
+    report_message = find_alert(captured_alerts, "Скарга на посилання завдання")
+    assert "ola" in ip_message
+    assert "203.0.113.10" in ip_message
+    assert "Watch" in report_message
+    assert "Link returns 404" in report_message
 
 
 def test_telegram_failure_does_not_break_register(client, monkeypatch):
