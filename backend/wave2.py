@@ -93,6 +93,14 @@ def telegram_admin_chat_id() -> str:
     return (os.environ.get("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or DEFAULT_TELEGRAM_ADMIN_CHAT_ID
 
 
+def telegram_relay_url() -> str:
+    return (os.environ.get("TELEGRAM_RELAY_URL") or "").strip()
+
+
+def telegram_relay_key() -> str:
+    return (os.environ.get("TELEGRAM_RELAY_KEY") or "").strip()
+
+
 URL_PATTERN = re.compile(r"(?:https?://|www\.)[^\s<>]+", re.IGNORECASE)
 
 
@@ -228,28 +236,46 @@ def notify_broken_link(task: dict, reason: str) -> None:
 
 async def send_admin_telegram(message: str) -> None:
     global _telegram_missing_token_logged
+    relay_url = telegram_relay_url()
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-    if not token:
+    if not relay_url and not token:
         if not _telegram_missing_token_logged:
             logger.warning("Telegram admin notifications skipped: TELEGRAM_BOT_TOKEN is not set")
             _telegram_missing_token_logged = True
         return
 
     chat_id = telegram_admin_chat_id()
+    relay_key = telegram_relay_key() if relay_url else ""
 
     def _send() -> None:
-        payload = json.dumps({
-            "chat_id": chat_id,
-            "text": message,
-            "parse_mode": "HTML",
-            "disable_web_page_preview": True,
-        }).encode()
-        request = urllib.request.Request(
-            f"https://api.telegram.org/bot{token}/sendMessage",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        if relay_url:
+            payload = json.dumps({
+                "text": message,
+                "parse_mode": "HTML",
+                "chat_id": chat_id,
+            }).encode()
+            request = urllib.request.Request(
+                relay_url,
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Relay-Key": relay_key,
+                },
+                method="POST",
+            )
+        else:
+            payload = json.dumps({
+                "chat_id": chat_id,
+                "text": message,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            }).encode()
+            request = urllib.request.Request(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
         with urllib.request.urlopen(request, timeout=TELEGRAM_SEND_TIMEOUT_SECONDS) as response:
             response.read()
 
