@@ -21,6 +21,8 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 from pymongo import ReturnDocument
 
+from email_template import render_task_email_html, render_task_email_text
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_SITE_URL = "https://task-pay.eu"
@@ -292,71 +294,34 @@ def build_task_email(task: dict, user: dict) -> dict:
     nickname = str(user.get("nickname") or user.get("name") or "")
     greeting = f"Cześć {nickname}!" if nickname else "Cześć!"
     site = site_url()
-    safe_title = html.escape(title)
-    safe_platform = html.escape(platform)
-    safe_greeting = html.escape(greeting)
-    safe_unsub = html.escape(unsub_url, quote=True)
-    safe_site = html.escape(site, quote=True)
 
     subject = f"Nowe zadanie na TaskPay: {title}"
-    text_body = (
-        f"{greeting}\n\n"
-        f"Na TaskPay pojawiło się nowe zadanie.\n\n"
-        f"Tytuł: {title}\n"
-        f"Nagroda: {reward} pkt (1 pkt = 1 zł)\n"
-        f"Platforma: {platform}\n\n"
-        f"Otwórz TaskPay: {site}\n\n"
-        f"Jeśli nie chcesz dostawać takich e-maili, wypisz się tutaj:\n{unsub_url}\n"
+    preheader = f"Nowe zadanie: {title} · {reward} pkt. Wejdź na TaskPay i wykonaj je."
+    from_name = mail_from_name()
+    from_email = mail_from_email()
+    text_body = render_task_email_text(
+        greeting=greeting,
+        title=title,
+        platform_name=platform,
+        reward=reward,
+        site=site,
+        unsubscribe_url=unsub_url,
+        from_name=from_name,
+        from_email=from_email,
     )
-    html_body = f"""<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{html.escape(subject)}</title>
-</head>
-<body style="margin:0;padding:0;background:#fffaf0;font-family:Nunito,Arial,sans-serif;color:#2e2e2e;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fffaf0;padding:24px 12px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border:2px solid #111111;border-radius:20px;overflow:hidden;">
-          <tr>
-            <td style="background:#f4b4b4;border-bottom:2px solid #111111;padding:18px 24px;">
-              <div style="font-size:22px;font-weight:700;letter-spacing:0.2px;">TaskPay</div>
-              <div style="font-size:13px;margin-top:4px;">Nowe zadanie już czeka</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:24px;">
-              <p style="margin:0 0 12px;font-size:16px;">{safe_greeting}</p>
-              <p style="margin:0 0 18px;font-size:15px;line-height:1.5;">Na TaskPay pojawiło się nowe zadanie. Wejdź na stronę i zgarnij nagrodę.</p>
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#fff7f7;border:2px solid #111111;border-radius:16px;">
-                <tr>
-                  <td style="padding:16px 18px;">
-                    <div style="font-size:18px;font-weight:700;margin-bottom:8px;">{safe_title}</div>
-                    <div style="font-size:14px;margin-bottom:4px;"><strong>Nagroda:</strong> {reward} pkt (1 pkt = 1 zł)</div>
-                    <div style="font-size:14px;"><strong>Platforma:</strong> {safe_platform}</div>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:22px 0 8px;text-align:center;">
-                <a href="{safe_site}" style="display:inline-block;background:#f4b4b4;color:#111111;text-decoration:none;font-weight:700;border:2px solid #111111;border-radius:14px;padding:12px 22px;">Otwórz TaskPay</a>
-              </p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 24px 22px;font-size:12px;line-height:1.5;color:#555555;">
-              Dostajesz tę wiadomość, bo włączyłeś powiadomienia e-mail o nowych zadaniach.
-              <a href="{safe_unsub}" style="color:#111111;font-weight:700;">Wypisz się jednym kliknięciem</a>.
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>
-"""
+    html_body = render_task_email_html(
+        subject=subject,
+        preheader=preheader,
+        greeting=greeting,
+        title=title,
+        platform_key=str(task.get("platform") or ""),
+        platform_name=platform,
+        reward=reward,
+        site=site,
+        unsubscribe_url=unsub_url,
+        from_name=from_name,
+        from_email=from_email,
+    )
     api_unsub = unsubscribe_api_url(token)
     headers = {
         "List-Unsubscribe": f"<{api_unsub}>",

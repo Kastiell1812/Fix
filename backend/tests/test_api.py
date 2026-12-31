@@ -1007,7 +1007,13 @@ def test_email_notifications_opt_in_notify_and_unsubscribe(client, monkeypatch):
     assert "https://task-pay.eu" in message["html"]
     assert "/unsubscribe?token=" in message["html"]
     assert "Wypisz się" in message["html"]
+    assert "Nowe zadanie czeka na Ciebie!" in message["html"]
+    assert "Wykonaj zadanie" in message["html"]
+    assert "pixel-hero.jpg" in message["html"]
+    assert "RODO" in message["html"]
     assert "https://task-pay.eu" in message["text"]
+    assert "Wykonaj zadanie" in message["text"]
+    assert "/unsubscribe?token=" in message["text"]
 
     again = client.post(f"/api/admin/tasks/{task_id}/notify", json={}, headers=owner_headers)
     assert again.status_code == 409
