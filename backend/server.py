@@ -27,7 +27,10 @@ from wave2 import (
     enrich_user_stats,
     flag_duplicate_ip,
     leaderboard_rank_map,
-    notify_admin,
+    notify_new_submission,
+    notify_new_user,
+    notify_new_user_task,
+    notify_new_withdrawal,
     normalize_custom_nick_style,
     record_transaction,
     register_wave2,
@@ -709,6 +712,7 @@ async def register(data: UserCreate, response: Response, request: Request):
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.users.insert_one(user)
+    notify_new_user(user)
     await flag_duplicate_ip(db, user, client_ip, "registration")
 
     session_token = await create_session(user_id)
@@ -937,6 +941,7 @@ async def create_submission(
             submitted_at + timedelta(hours=GOOGLE_MAPS_HOLD_HOURS)
         ).isoformat()
     await db.submissions.insert_one(submission)
+    notify_new_submission(user, task, submission)
     submission.pop("_id", None)
     return submission
 
@@ -998,9 +1003,7 @@ async def create_withdrawal(data: WithdrawalCreate, request: Request):
         {"$inc": {"points": -data.amount}},
     )
     await record_transaction(db, user["user_id"], "payout_request", -float(data.amount), f"Payout request {data.amount} zł")
-    notify_admin(
-        f"New BLIK payout: {user.get('email')} gross={data.amount} net={net_amount} phone={user.get('payout_details')}"
-    )
+    notify_new_withdrawal(user, withdrawal)
 
     withdrawal.pop("_id", None)
     return withdrawal
@@ -1403,6 +1406,14 @@ async def create_task_request(data: TaskRequestCreate, request: Request):
         "reviewed_at": None,
     }
     await db.task_requests.insert_one(task_request)
+    notify_new_user_task(user, {
+        "title": task_request.get("title"),
+        "platform": task_request.get("platform"),
+        "payment_method": "blik",
+        "budget": task_request.get("payment_amount"),
+        "total_payable": task_request.get("payment_amount"),
+        "status": "pending",
+    })
     task_request.pop("_id", None)
     return task_request
 
@@ -1545,11 +1556,9 @@ async def create_user_task(data: UserTaskCreate, request: Request):
         task["paid_at"] = now
     else:
         task["payment_comment"] = generate_payment_comment()
-        notify_admin(
-            f"New BLIK task payment: {task['payment_comment']} total={total_payable} creator={user.get('email')}"
-        )
 
     await db.tasks.insert_one(task)
+    notify_new_user_task(user, task)
     task.pop("_id", None)
     if task.get("status") == "active":
         notification = await maybe_auto_notify_task(db, task, get_site_settings)

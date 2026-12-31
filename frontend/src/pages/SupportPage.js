@@ -43,7 +43,7 @@ export default function SupportPage({ Shell }) {
   return (
     <Shell>
       <main className="max-w-3xl mx-auto px-4 py-8" data-testid="support-page">
-        <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("nav.support")}</h1>
+        <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("support.title")}</h1>
         <form onSubmit={createTicket} className="card-kawaii p-5 bg-white space-y-3 mb-8">
           <input value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full input-kawaii" placeholder={t("support.subject")} required />
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} className="w-full input-kawaii min-h-[100px] py-3" placeholder={t("support.message")} required />

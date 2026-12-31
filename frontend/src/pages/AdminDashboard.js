@@ -1626,16 +1626,36 @@ const AdminSupport = () => {
   const [reply, setReply] = useState({});
   const load = () => axios.get(`${API}/admin/support/tickets`).then((res) => setTickets(res.data)).catch(() => setTickets([]));
   useEffect(() => { load(); }, []);
+  const markAnswered = async (ticketId) => {
+    try {
+      await axios.put(`${API}/admin/support/tickets/${ticketId}`, { status: "answered" });
+      load();
+    } catch (error) {
+      toast.error(t("common.error"));
+    }
+  };
   return (
     <div data-testid="admin-support">
       <h1 className="text-3xl font-bold font-[Fredoka] mb-6">{t("admin.supportTitle")}</h1>
-      {tickets.map((ticket) => (
-        <div key={ticket.ticket_id} className="card-kawaii p-4 bg-white mb-3">
-          <p className="font-bold break-all">{ticket.subject} • {ticket.user_email}</p>
+      {tickets.length === 0 ? (
+        <p className="text-gray-500">{t("admin.noSupportTickets")}</p>
+      ) : tickets.map((ticket) => (
+        <div key={ticket.ticket_id} className="card-kawaii p-4 bg-white mb-3" data-testid={`admin-ticket-${ticket.ticket_id}`}>
+          <p className="font-bold break-all">{ticket.subject} • {ticket.user_nickname ? `@${ticket.user_nickname} • ` : ""}{ticket.user_email}</p>
+          <p className="text-sm text-gray-600 mb-2">{t(`admin.supportStatus.${ticket.status === "answered" ? "answered" : "open"}`)}</p>
           {(ticket.messages || []).map((msg, i) => <p key={i} className="text-sm">{msg.from}: {msg.text}</p>)}
           <div className="flex flex-col sm:flex-row gap-2 mt-2">
             <input className="flex-1 input-kawaii" value={reply[ticket.ticket_id] || ""} onChange={(e) => setReply({ ...reply, [ticket.ticket_id]: e.target.value })} />
             <button className="px-3 py-2 border-2 border-black rounded-xl" onClick={async () => { await axios.post(`${API}/support/tickets/${ticket.ticket_id}/reply`, { message: reply[ticket.ticket_id] || "" }); load(); }}>{t("admin.reply")}</button>
+            {ticket.status !== "answered" && (
+              <button
+                className="px-3 py-2 border-2 border-black rounded-xl"
+                onClick={() => markAnswered(ticket.ticket_id)}
+                data-testid={`mark-answered-${ticket.ticket_id}`}
+              >
+                {t("admin.markAnswered")}
+              </button>
+            )}
           </div>
         </div>
       ))}

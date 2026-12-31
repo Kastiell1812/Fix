@@ -128,6 +128,29 @@ If `BREVO_API_KEY` or `MAIL_FROM_EMAIL` is missing, creating tasks still works. 
 
 `MAIL_DAILY_LIMIT` should stay at or below the Brevo plan limit. The backend sends in batches, stops when the daily limit is hit, and reports how many messages were sent, failed, or skipped.
 
+## Telegram admin notifications
+
+The backend can send private Telegram messages to the site owner when:
+
+- a new user registers
+- a user submits a task completion
+- a user requests a BLIK payout
+- a user creates a task
+- a user writes to support
+
+Set these on the Render `taskpay-api` service:
+
+```
+TELEGRAM_BOT_TOKEN=your-bot-token
+TELEGRAM_ADMIN_CHAT_ID=8730244443
+```
+
+`TELEGRAM_ADMIN_CHAT_ID` is optional and defaults to `8730244443`. If `TELEGRAM_BOT_TOKEN` is missing, the API keeps working and skips Telegram.
+
+Messages are short Ukrainian text with the event details only. They contain no links, URLs, or link previews.
+
+The same bot is used by other automations through a webhook. This backend only calls `sendMessage`. It never sets or deletes a webhook, never polls `getUpdates`, and never sends inline buttons.
+
 ## What you still need to fill in
 
 - MongoDB Atlas `MONGO_URL` and `DB_NAME`
@@ -135,3 +158,4 @@ If `BREVO_API_KEY` or `MAIL_FROM_EMAIL` is missing, creating tasks still works. 
 - `ADMIN_EMAIL` and `ADMIN_PASSWORD`
 - Confirm `CORS_ORIGINS=https://task-pay.eu,https://www.task-pay.eu`
 - Brevo `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, and `MAIL_FROM_NAME` if you want task emails
+- `TELEGRAM_BOT_TOKEN` if you want admin alerts in Telegram

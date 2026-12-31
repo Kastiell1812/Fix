@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import logging
 import os
+import re
 import urllib.error
 import urllib.request
 import uuid
@@ -44,6 +46,10 @@ class SupportReply(BaseModel):
     message: str
 
 
+class SupportStatusUpdate(BaseModel):
+    status: str
+
+
 class UsersImportPayload(BaseModel):
     users: list[dict]
 
@@ -77,35 +83,191 @@ def compute_level(approved_tasks: int) -> str:
     return "newcomer"
 
 
+DEFAULT_TELEGRAM_ADMIN_CHAT_ID = "8730244443"
+TELEGRAM_SEND_TIMEOUT_SECONDS = 4
+_telegram_missing_token_logged = False
+_telegram_background_tasks: set[asyncio.Task] = set()
+
+
+def telegram_admin_chat_id() -> str:
+    return (os.environ.get("TELEGRAM_ADMIN_CHAT_ID") or "").strip() or DEFAULT_TELEGRAM_ADMIN_CHAT_ID
+
+
+URL_PATTERN = re.compile(r"(?:https?://|www\.)[^\s<>]+", re.IGNORECASE)
+
+
+def strip_urls(value) -> str:
+    text = "" if value is None else str(value)
+    text = URL_PATTERN.sub("", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def escape_html(value) -> str:
+    return html.escape("" if value is None else str(value), quote=False)
+
+
+def clean_detail(value, fallback: str = "—") -> str:
+    return escape_html(strip_urls(value) or fallback)
+
+
+def format_zl(amount) -> str:
+    try:
+        return f"{float(amount):.2f} zł"
+    except (TypeError, ValueError):
+        return "— zł"
+
+
+def user_identity(user: Optional[dict] = None, nickname=None, email=None) -> str:
+    source = user or {}
+    nick = nickname if nickname is not None else source.get("nickname") or source.get("user_nickname") or "—"
+    mail = email if email is not None else source.get("email") or source.get("user_email") or "—"
+    return f"{clean_detail(nick)} ({clean_detail(mail)})"
+
+
+def build_admin_message(title: str, lines: list[str]) -> str:
+    body = "\n".join(line for line in lines if line)
+    return f"<b>{escape_html(title)}</b>\n{body}"
+
+
+def notify_new_user(user: dict) -> None:
+    notify_admin(build_admin_message(
+        "Новий користувач",
+        [
+            f"Нік: {clean_detail(user.get('nickname'))}",
+            f"Email: {clean_detail(user.get('email'))}",
+        ],
+    ))
+
+
+def notify_new_submission(user: dict, task: dict, submission: dict) -> None:
+    notify_admin(build_admin_message(
+        "Нове виконання завдання",
+        [
+            f"Користувач: {user_identity(user)}",
+            f"Завдання: {clean_detail(submission.get('task_title') or task.get('title'))}",
+            f"Платформа: {clean_detail(submission.get('platform') or task.get('platform'))}",
+        ],
+    ))
+
+
+def notify_new_withdrawal(user: dict, withdrawal: dict) -> None:
+    notify_admin(build_admin_message(
+        "Запит на вивід грошей",
+        [
+            f"Користувач: {user_identity(user)}",
+            f"Сума: {format_zl(withdrawal.get('amount'))}",
+            f"До виплати: {format_zl(withdrawal.get('net_amount'))}",
+            f"BLIK: {clean_detail(withdrawal.get('payout_details') or user.get('payout_details'))}",
+        ],
+    ))
+
+
+def notify_new_user_task(user: dict, task: dict) -> None:
+    payment_method = (task.get("payment_method") or "").strip().lower()
+    payment_label = "BLIK" if payment_method == "blik" else "бали"
+    amount = task.get("total_payable") if payment_method == "blik" else task.get("budget") or task.get("total_cost")
+    lines = [
+        f"Автор: {user_identity(user)}",
+        f"Назва: {clean_detail(task.get('title'))}",
+        f"Платформа: {clean_detail(task.get('platform'))}",
+        f"Оплата: {clean_detail(payment_label)}",
+        f"Сума: {format_zl(amount)}",
+    ]
+    if task.get("payment_comment"):
+        lines.append(f"Коментар BLIK: {clean_detail(task.get('payment_comment'))}")
+    notify_admin(build_admin_message(
+        "Нове завдання від користувача",
+        lines,
+    ))
+
+
+def notify_new_support_ticket(user: dict, ticket: dict) -> None:
+    preview = (ticket.get("messages") or [{}])[0].get("text") or ticket.get("message") or ""
+    if len(preview) > 240:
+        preview = preview[:237] + "..."
+    notify_admin(build_admin_message(
+        "Питання в підтримці",
+        [
+            f"Користувач: {user_identity(user, nickname=ticket.get('user_nickname'), email=ticket.get('user_email'))}",
+            f"Тема: {clean_detail(ticket.get('subject'))}",
+            f"Повідомлення: {clean_detail(preview)}",
+        ],
+    ))
+
+
+def notify_support_reply(user: dict, ticket: dict) -> None:
+    notify_admin(build_admin_message(
+        "Нова відповідь у підтримці",
+        [
+            f"Користувач: {user_identity(user, email=ticket.get('user_email'))}",
+            f"Тема: {clean_detail(ticket.get('subject'))}",
+        ],
+    ))
+
+
+def notify_duplicate_ip(user: dict, ip: str, event: str) -> None:
+    notify_admin(build_admin_message(
+        "Дублікат IP",
+        [
+            f"Подія: {clean_detail(event)}",
+            f"Користувач: {user_identity(user)}",
+            f"IP: {clean_detail(ip)}",
+        ],
+    ))
+
+
+def notify_broken_link(task: dict, reason: str) -> None:
+    notify_admin(build_admin_message(
+        "Скарга на посилання завдання",
+        [
+            f"Завдання: {clean_detail(task.get('title'))}",
+            f"Причина: {clean_detail(reason)}",
+        ],
+    ))
+
+
 async def send_admin_telegram(message: str) -> None:
+    global _telegram_missing_token_logged
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
-    chat_id = (os.environ.get("TELEGRAM_ADMIN_CHAT_ID") or "").strip()
-    if not token or not chat_id:
-        logger.warning("Telegram admin notifications are not configured")
+    if not token:
+        if not _telegram_missing_token_logged:
+            logger.warning("Telegram admin notifications skipped: TELEGRAM_BOT_TOKEN is not set")
+            _telegram_missing_token_logged = True
         return
 
+    chat_id = telegram_admin_chat_id()
+
     def _send() -> None:
-        payload = json.dumps({"chat_id": chat_id, "text": message}).encode()
+        payload = json.dumps({
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True,
+        }).encode()
         request = urllib.request.Request(
             f"https://api.telegram.org/bot{token}/sendMessage",
             data=payload,
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=TELEGRAM_SEND_TIMEOUT_SECONDS) as response:
             response.read()
 
     try:
         await asyncio.to_thread(_send)
-    except (urllib.error.URLError, TimeoutError, OSError, Exception):
-        logger.warning("Failed to send Telegram admin notification", exc_info=True)
+    except Exception as exc:
+        logger.warning("Failed to send Telegram admin notification (%s)", type(exc).__name__)
 
 
 def notify_admin(message: str) -> None:
     try:
-        asyncio.create_task(send_admin_telegram(message))
+        loop = asyncio.get_running_loop()
     except RuntimeError:
         logger.warning("Could not schedule Telegram admin notification")
+        return
+    task = loop.create_task(send_admin_telegram(message))
+    _telegram_background_tasks.add(task)
+    task.add_done_callback(_telegram_background_tasks.discard)
 
 
 async def record_transaction(db, user_id: str, tx_type: str, amount: float, description: str) -> dict:
@@ -355,7 +517,7 @@ async def flag_duplicate_ip(db, user: dict, ip: str, event: str) -> None:
         ],
     })
     if others:
-        notify_admin(f"Duplicate IP on {event}: {user.get('email')} ip={ip}")
+        notify_duplicate_ip(user, ip, event)
 
 
 async def bump_streak(db, user_id: str) -> None:
@@ -478,6 +640,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
                 "created_at": iso_now(),
             }
             await db.users.insert_one(user)
+            notify_new_user(user)
             await flag_duplicate_ip(db, user, client_ip, "registration")
 
         session_token = await create_session(user["user_id"])
@@ -569,7 +732,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
         }
         await db.link_reports.insert_one(report)
         await db.tasks.update_one({"task_id": task_id}, {"$inc": {"report_count": 1}})
-        notify_admin(f"Broken task link reported: {task.get('title')} ({task_id}) — {reason}")
+        notify_broken_link(task, reason)
         report.pop("_id", None)
         return report
 
@@ -617,6 +780,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
             "ticket_id": f"tkt_{uuid.uuid4().hex[:12]}",
             "user_id": user["user_id"],
             "user_email": user.get("email"),
+            "user_nickname": user.get("nickname"),
             "subject": subject,
             "status": "open",
             "messages": [{"from": "user", "text": message, "created_at": iso_now()}],
@@ -624,7 +788,7 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
             "updated_at": iso_now(),
         }
         await db.support_tickets.insert_one(ticket)
-        notify_admin(f"New support ticket from {user.get('email')}: {subject}")
+        notify_new_support_ticket(user, ticket)
         ticket.pop("_id", None)
         return ticket
 
@@ -647,17 +811,18 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
         if not message:
             raise HTTPException(status_code=400, detail="Message is required")
         sender = "admin" if is_staff and ticket["user_id"] != user["user_id"] else "user"
+        next_status = "answered" if sender == "admin" else "open"
         await db.support_tickets.update_one(
             {"ticket_id": ticket_id},
             {
                 "$push": {"messages": {"from": sender, "text": message, "created_at": iso_now()}},
-                "$set": {"updated_at": iso_now(), "status": "open"},
+                "$set": {"updated_at": iso_now(), "status": next_status},
             },
         )
         if sender == "admin":
             await create_notification(db, ticket["user_id"], "support_reply", "Admin reply", message)
         else:
-            notify_admin(f"Support ticket reply from {user.get('email')}: {ticket.get('subject')}")
+            notify_support_reply(user, ticket)
         updated = await db.support_tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
         return updated
 
@@ -666,6 +831,22 @@ def register_wave2(api_router: APIRouter, ctx: dict) -> None:
         await get_admin_user(request)
         rows = await db.support_tickets.find({}, {"_id": 0}).sort("updated_at", -1).to_list(500)
         return rows
+
+    @api_router.put("/admin/support/tickets/{ticket_id}")
+    async def admin_update_ticket(ticket_id: str, data: SupportStatusUpdate, request: Request):
+        await get_admin_user(request)
+        ticket = await db.support_tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+        if not ticket:
+            raise HTTPException(status_code=404, detail="Ticket not found")
+        status = (data.status or "").strip().lower()
+        if status not in {"open", "answered"}:
+            raise HTTPException(status_code=400, detail="Status must be open or answered")
+        await db.support_tickets.update_one(
+            {"ticket_id": ticket_id},
+            {"$set": {"status": status, "updated_at": iso_now()}},
+        )
+        updated = await db.support_tickets.find_one({"ticket_id": ticket_id}, {"_id": 0})
+        return updated
 
     @api_router.get("/admin/export-users")
     async def export_users(request: Request):
